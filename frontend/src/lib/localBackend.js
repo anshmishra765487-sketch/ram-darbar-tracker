@@ -1845,6 +1845,11 @@ const ROUTES = [
   ["PUT", /^\/auth\/phone$/, (m, body) => authSavePhone(body)],
   ["POST", /^\/auth\/change-password$/, (m, body) => authChangePassword(body)],
   ["GET", /^\/auth\/me$/, () => publicUser(currentUserRecord())],
+  ["GET", /^\/auth\/lookup$/, (m, body, query) => {
+    const user = findUser(String(query.get("identifier") || ""));
+    if (!user) throw httpError(404, "No account found for this mobile number or email");
+    return publicUser(user);
+  }],
 
   ["GET", /^\/trucks$/, () => listTrucks()],
   ["POST", /^\/trucks$/, (m, body) => createTruck(body)],

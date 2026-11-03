@@ -21,6 +21,7 @@ import { api, errorMessage } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { LANGUAGES, useI18n } from "../lib/i18n";
 import { deliverOtp, isEmailIdentifier } from "../lib/otpDelivery";
+import { confirmFirebasePhoneOtp, sendFirebasePhoneOtp } from "../lib/firebaseOtp";
 import { Button } from "../components/ui/button";
 import { Field, Input } from "../components/ui/input";
 
@@ -32,7 +33,7 @@ const isEmail = (value) => EMAIL_RE.test(value);
 
 export default function Login() {
   const { t, lang, setLang } = useI18n();
-  const { login, signup, loginWithOtp, resetPassword, isAuthenticated } = useAuth();
+  const { login, signup, loginWithOtp, loginWithFirebaseUser, resetPassword, isAuthenticated } = useAuth();
   const location = useLocation();
   const passRef = useRef(null);
   const codeRef = useRef(null);
@@ -53,6 +54,7 @@ export default function Login() {
   const [resetMode, setResetMode] = useState(false);
   const [error, setError] = useState("");
   const [isSignup, setIsSignup] = useState(false);
+  const [fbConfirmation, setFbConfirmation] = useState(null);
 
   const backTo = location.state?.from || "/";
   const [sessionExpired] = useState(() => sessionStorage.getItem("rdt_expired") === "1");
@@ -89,6 +91,7 @@ export default function Login() {
     setSentTo("");
     setCode("");
     setCooldown(0);
+    setFbConfirmation(null);
   };
 
   const switchMode = (nextTab) => {
@@ -133,9 +136,24 @@ export default function Login() {
     setSending(true);
     setError("");
     try {
+      // Firebase Phone Auth se hi phone OTP bhej rahe hain (real SMS via Firebase).
+      if (!resetMode && !isEmailIdentifier(loginId)) {
+        const digits = loginId.replace(/\D/g, "");
+        const phoneNumber = `91${digits.slice(-10)}`;
+        const confirmation = await sendFirebasePhoneOtp(phoneNumber);
+        setFbConfirmation(confirmation);
+        setOtpSent(true);
+        setCode("");
+        setSentTo(phoneNumber);
+        setCooldown(45);
+        toast.success("OTP SMS Firebase se bhej diya");
+        setTimeout(() => codeRef.current?.focus(), 60);
+        return;
+      }
+
       const res = await api.post("/auth/otp/request", { identifier: loginId });
       const data = res.data || {};
-      // Asli delivery: email ho to email par, phone ho to SMS gateway se.
+      // Asli delivery: email ho to email par (EmailJS), phone ho to SMS gateway se.
       await deliverOtp(data.channel, data.target, data.code);
       setOtpSent(true);
       setCode("");
@@ -178,6 +196,13 @@ export default function Login() {
         setNewPassword("");
         setCode("");
         switchMode("password");
+        return;
+      }
+      // Phone login: Firebase se aaya verified user lekar local session me convert karo.
+      if (!resetMode && !isEmailIdentifier(loginId)) {
+        const fbUser = await confirmFirebasePhoneOtp(fbConfirmation, digits);
+        const user = await loginWithFirebaseUser(fbUser);
+        toast.success(`${t("login_signed_in")} - ${user?.name || "User"}`);
         return;
       }
       const user = await loginWithOtp(loginId, digits);
@@ -603,6 +628,9 @@ export default function Login() {
                     </>
                   )}
                 </Button>
+
+                {/* Firebase reCAPTCHA verifier mount point (Firebase Phone Auth ke liye). */}
+                <div id="firebase-recaptcha-container" className="flex justify-center" />
 
                 <Button type="submit" className="w-full" disabled={busy || !otpSent}>
                   {busy ? (

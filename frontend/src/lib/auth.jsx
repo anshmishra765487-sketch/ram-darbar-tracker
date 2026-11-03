@@ -11,7 +11,6 @@ import {
 
 const TOKEN_KEY = "rdt_token";
 const USER_KEY = "rdt_user";
-
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
@@ -108,6 +107,30 @@ export function AuthProvider({ children }) {
     [applySession],
   );
 
+  // Firebase Phone Auth se verified hua user -> local session me convert karo.
+  const loginWithFirebaseUser = useCallback(
+    async (firebaseUser) => {
+      const phoneDigits = String(firebaseUser?.phoneNumber || "").replace(/\D/g, "");
+      const identifier = phoneDigits ? `91${phoneDigits.slice(-10)}` : String(firebaseUser?.email || "");
+      const me = await api.get(`/auth/lookup?identifier=${encodeURIComponent(identifier)}`);
+      const sessionUser = me.data || {};
+      const user = {
+        id: sessionUser.id,
+        email: sessionUser.email,
+        name: sessionUser.name,
+        phone: sessionUser.phone,
+        role: sessionUser.role,
+      };
+      const session = {
+        access_token: `offline:${user.id}`,
+        token_type: "bearer",
+        user,
+      };
+      return applySession(session);
+    },
+    [applySession],
+  );
+
   const resetPassword = useCallback(async (identifier, code, newPassword) => {
     const res = await api.post("/auth/password-reset", {
       identifier: identifier.trim(),
@@ -147,11 +170,12 @@ export function AuthProvider({ children }) {
       login,
       signup,
       loginWithOtp,
+      loginWithFirebaseUser,
       resetPassword,
       refreshUser,
       logout,
     }),
-    [token, user, checking, login, signup, loginWithOtp, resetPassword, refreshUser, logout],
+    [token, user, checking, login, signup, loginWithOtp, loginWithFirebaseUser, resetPassword, refreshUser, logout],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
@@ -166,6 +190,7 @@ export function useAuth() {
       login: async () => {},
       signup: async () => {},
       loginWithOtp: async () => {},
+      loginWithFirebaseUser: async () => {},
       resetPassword: async () => {},
       refreshUser: async () => {},
       logout: () => {},

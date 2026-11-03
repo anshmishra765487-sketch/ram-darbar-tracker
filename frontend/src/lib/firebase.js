@@ -1,5 +1,6 @@
 import { initializeApp } from "firebase/app";
 import { getFirestore } from "firebase/firestore";
+import { getAuth } from "firebase/auth";
 
 // ---------------------------------------------------------------------------
 // YAHAN APNA FIREBASE CONFIG PASTE KARO
@@ -25,14 +26,16 @@ export const CONFIGURED = Boolean(
 
 let app = null;
 let db = null;
+let auth = null;
 
 if (CONFIGURED) {
   try {
     app = initializeApp(firebaseConfig);
     db = getFirestore(app);
+    auth = getAuth(app);
   } catch (error) {
     console.warn("Firebase init failed, offline mode me chal raha hai:", error);
   }
 }
 
-export { app, db };
+export { app, db, auth };
