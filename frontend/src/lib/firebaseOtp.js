@@ -17,13 +17,20 @@ function getVerifier() {
   return verifierPromise;
 }
 
+function withTimeout(promise, ms, fallbackMessage) {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => setTimeout(() => reject(new Error(fallbackMessage || "OTP operation timeout ho gaya")), ms)),
+  ]);
+}
+
 // Phone number E.164 format me: +91XXXXXXXXXX
 export async function sendFirebasePhoneOtp(phoneNumber) {
-  const confirmation = await signInWithPhoneNumber(getAuth(app), phoneNumber, await getVerifier());
+  const confirmation = await withTimeout(signInWithPhoneNumber(getAuth(app), phoneNumber, await getVerifier()), 60000, "SMS bhejne me der ho rahi hai, retry karo");
   return confirmation;
 }
 
 export async function confirmFirebasePhoneOtp(confirmation, code) {
-  const user = await confirmation.confirm(String(code || "").trim());
+  const user = await withTimeout(confirmation.confirm(String(code || "").trim()), 30000, "OTP verify me der ho rahi hai");
   return user;
 }
