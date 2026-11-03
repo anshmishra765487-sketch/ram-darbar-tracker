@@ -33,7 +33,9 @@ async function pull() {
   if (!snap.exists()) return false;
   const data = snap.data();
   if (!data || !data.db) return false;
-  setDatabase(data.db);
+  const healed = setDatabase(data.db);
+  // Purana owner mila to local me fix karke cloud par bhi wapas bhej do.
+  if (healed) await pushNow();
   return true;
 }
 
@@ -91,7 +93,8 @@ export function start() {
       if (!data || !data.db) return;
       if (dirty) return; // local change pending hai, use overwrite mat karo
       if ((data.updatedAt || 0) <= lastPushedAt) return; // apna hi echo
-      setDatabase(data.db);
+      const healed = setDatabase(data.db);
+      if (healed) pushNow();
     },
     (error) => console.warn("Cloud subscribe failed:", error),
   );

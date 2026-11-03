@@ -65,6 +65,39 @@ function httpError(status, detail, extra = {}) {
 
 // --- storage --------------------------------------------------------------
 
+// Owner account hamesha sahi rahe - chahe localStorage/cloud me purana data ho.
+// Purane owner (9999999999 / owner@ramdarbar.com) ko naye owner me migrate karta hai.
+function ensureOwner(db) {
+  let changed = false;
+  let owner =
+    db.users.find((user) => user._id === OWNER._id) ||
+    db.users.find((user) => user.role === "owner");
+
+  if (!owner) {
+    owner = { ...OWNER, created_at: nowIso() };
+    db.users.unshift(owner);
+    changed = true;
+  }
+
+  const email = String(owner.email || "").toLowerCase();
+  const phone = String(owner.phone || "");
+  if (!email || !phone || email === "owner@ramdarbar.com" || phone === "9999999999") {
+    if (owner.email !== OWNER.email) { owner.email = OWNER.email; changed = true; }
+    if (owner.phone !== OWNER.phone) { owner.phone = OWNER.phone; changed = true; }
+    if (owner.name !== OWNER.name) { owner.name = OWNER.name; changed = true; }
+  }
+  if (owner.role !== "owner") { owner.role = "owner"; changed = true; }
+  if (!owner.password_hash) { owner.password_hash = OWNER.password_hash; changed = true; }
+
+  // Owner ke number se koi doosra (duplicate) account na rahe.
+  const target = normalizePhone(owner.phone);
+  const before = db.users.length;
+  db.users = db.users.filter((user) => user === owner || normalizePhone(user.phone) !== target);
+  if (db.users.length !== before) changed = true;
+
+  return changed;
+}
+
 function freshDb() {
   const db = {};
   for (const name of COLLECTIONS) db[name] = [];
@@ -78,7 +111,7 @@ function loadDb() {
     if (raw) {
       const parsed = JSON.parse(raw);
       for (const name of COLLECTIONS) if (!Array.isArray(parsed[name])) parsed[name] = [];
-      if (!parsed.users.length) parsed.users.push({ ...OWNER, created_at: nowIso() });
+      if (ensureOwner(parsed)) saveDb(parsed);
       return parsed;
     }
   } catch {
@@ -1793,10 +1826,12 @@ export function getDatabase() {
 }
 
 export function setDatabase(next) {
-  if (!next || typeof next !== "object") return;
+  if (!next || typeof next !== "object") return false;
   const rebuilt = {};
   for (const name of COLLECTIONS) rebuilt[name] = Array.isArray(next[name]) ? next[name] : [];
   if (!rebuilt.users.length) rebuilt.users.push({ ...OWNER, created_at: nowIso() });
+  const healed = ensureOwner(rebuilt);
   DB = rebuilt;
   persist();
+  return healed;
 }
