@@ -20,6 +20,7 @@ import {
 import { toast } from "sonner";
 import { api, errorMessage, downloadOwnerReport } from "../lib/api";
 import { useAuth } from "../lib/auth";
+import { getOtpConfig, saveOtpConfig, emailConfigured, smsConfigured } from "../lib/otpConfig";
 import { useI18n } from "../lib/i18n";
 import { PageHeader, Spinner, StatCard } from "../components/PageHeader";
 import { Card, CardBody, CardHeader } from "../components/ui/card";
@@ -34,6 +35,7 @@ const TABS = [
   { id: "staff", label: "Staff activity", icon: Clock },
   { id: "report", label: "PDF report", icon: FileText },
   { id: "backup", label: "Backup & data", icon: Database },
+  { id: "settings", label: "OTP settings", icon: Key },
 ];
 
 const ROLE_TONE = {
@@ -81,6 +83,7 @@ export default function Admin() {
   const [addOpen, setAddOpen] = useState(false);
   const [passwordUser, setPasswordUser] = useState(null);
   const [form, setForm] = useState({ name: "", phone: "", password: "", role: "staff" });
+  const [otpCfg, setOtpCfg] = useState(() => getOtpConfig());
   const [newPassword, setNewPassword] = useState("");
   const fileRef = useRef(null);
 
@@ -263,6 +266,11 @@ export default function Admin() {
     }
     downloadOwnerReport(data);
     toast.success("PDF report downloaded");
+  };
+
+  const saveOtpSettings = () => {
+    saveOtpConfig(otpCfg);
+    toast.success("OTP settings saved on this device");
   };
 
   if (!isOwner) {
@@ -637,6 +645,86 @@ export default function Admin() {
               </div>
               <Button variant="danger" onClick={clearData}>
                 <Trash size={16} /> Clear data
+              </Button>
+            </CardBody>
+          </Card>
+        </div>
+      ) : null}
+
+      {tab === "settings" ? (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Card>
+            <CardHeader title="Email OTP (EmailJS)" subtitle="Login OTP email par bhejne ke liye" icon={Key} />
+            <CardBody className="space-y-3">
+              <p className="text-xs text-ink-500">
+                emailjs.com par free account banayein → Email Services ki <b>Service ID</b>, Email Templates ki{" "}
+                <b>Template ID</b>, Account → General ki <b>Public Key</b>. Template me ye variables rakhein:{" "}
+                <code>to_email</code>, <code>otp_code</code>, <code>app_name</code>.
+              </p>
+              <Field label="Service ID">
+                <Input
+                  value={otpCfg.emailjs.serviceId}
+                  autoComplete="off"
+                  placeholder="service_xxxxxxx"
+                  onChange={(event) =>
+                    setOtpCfg({ ...otpCfg, emailjs: { ...otpCfg.emailjs, serviceId: event.target.value } })
+                  }
+                />
+              </Field>
+              <Field label="Template ID">
+                <Input
+                  value={otpCfg.emailjs.templateId}
+                  autoComplete="off"
+                  placeholder="template_xxxxxxx"
+                  onChange={(event) =>
+                    setOtpCfg({ ...otpCfg, emailjs: { ...otpCfg.emailjs, templateId: event.target.value } })
+                  }
+                />
+              </Field>
+              <Field label="Public Key">
+                <Input
+                  value={otpCfg.emailjs.publicKey}
+                  autoComplete="off"
+                  placeholder="xxxxxxxxxxxxxxxx"
+                  onChange={(event) =>
+                    setOtpCfg({ ...otpCfg, emailjs: { ...otpCfg.emailjs, publicKey: event.target.value } })
+                  }
+                />
+              </Field>
+              <p className="text-xs font-semibold text-ink-600">
+                Status: {emailConfigured(otpCfg) ? "Configured \u2713" : "Not configured"}
+              </p>
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader title="Phone SMS OTP" subtitle="SMS gateway endpoint (Fast2SMS / apna backend)" icon={Key} />
+            <CardBody className="space-y-3">
+              <p className="text-xs text-ink-500">
+                Phone par OTP bhejne ke liye ek SMS API chahiye. Aapka endpoint ye JSON POST receive karega:{" "}
+                <code>{`{ "to", "phone", "otp", "message" }`}</code>. API key (agar ho) Authorization header me jayegi.
+              </p>
+              <Field label="SMS API URL">
+                <Input
+                  value={otpCfg.sms.url}
+                  autoComplete="off"
+                  placeholder="https://your-sms-api.com/send-otp"
+                  onChange={(event) => setOtpCfg({ ...otpCfg, sms: { ...otpCfg.sms, url: event.target.value } })}
+                />
+              </Field>
+              <Field label="API Key (optional)">
+                <Input
+                  value={otpCfg.sms.apiKey}
+                  autoComplete="off"
+                  placeholder="your-api-key"
+                  onChange={(event) => setOtpCfg({ ...otpCfg, sms: { ...otpCfg.sms, apiKey: event.target.value } })}
+                />
+              </Field>
+              <p className="text-xs font-semibold text-ink-600">
+                Status: {smsConfigured(otpCfg) ? "Configured \u2713" : "Not configured"}
+              </p>
+              <Button onClick={saveOtpSettings}>
+                <Key size={16} /> Save OTP settings
               </Button>
             </CardBody>
           </Card>

@@ -430,26 +430,39 @@ function authSignup(body) {
   return sessionFor(created);
 }
 
+function maskEmail(email) {
+  const [name, domain] = String(email || "").split("@");
+  if (!domain) return String(email || "");
+  const visible = name.slice(0, 2);
+  return `${visible}${"*".repeat(Math.max(2, name.length - 2))}@${domain}`;
+}
+
 function authOtpRequest(body) {
   const identifier = String(body.identifier || "").trim();
-  if (!identifier) throw httpError(400, "Enter your mobile number");
+  if (!identifier) throw httpError(400, "Enter your mobile number or email");
+  const isEmail = identifier.includes("@");
   const user = findUser(identifier);
-  if (!user) throw httpError(404, "No account found for this mobile number");
-  const phone = user.phone || "";
-  if (!phone) throw httpError(400, "This account has no mobile number. Add one from Account settings.");
+  if (!user) {
+    throw httpError(404, isEmail ? "No account found for this email" : "No account found for this mobile number");
+  }
+  const channel = isEmail ? "email" : "sms";
+  const target = isEmail ? user.email || identifier : user.phone || "";
+  if (!target) throw httpError(400, "This account has no contact detail. Add one from Account settings.");
 
   const code = String(Math.floor(100000 + Math.random() * 900000));
-  pendingOtps.set(`user:${user._id}`, { code, expires: Date.now() + 300000 });
+  pendingOtps.set(`user:${user._id}`, { code, expires: Date.now() + 300000, channel });
   return {
     sent: true,
-    via: "sms",
-    channel: "demo",
-    sent_to: `******${phone.slice(-4)}`,
+    via: channel,
+    channel,
+    target,
+    sent_to: isEmail ? maskEmail(target) : `******${target.slice(-4)}`,
     expires_in: 300,
     resend_after: 45,
     length: 6,
-    demo: true,
-    dev_code: code,
+    // Asli delivery browser se hoti hai (EmailJS / SMS API). Code sirf delivery
+    // ke liye yahan se aata hai - screen par kabhi nahi dikhaya jata.
+    code,
   };
 }
 

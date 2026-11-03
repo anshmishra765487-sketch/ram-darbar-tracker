@@ -20,6 +20,7 @@ import { toast } from "sonner";
 import { api, errorMessage } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { LANGUAGES, useI18n } from "../lib/i18n";
+import { deliverOtp, isEmailIdentifier } from "../lib/otpDelivery";
 import { Button } from "../components/ui/button";
 import { Field, Input } from "../components/ui/input";
 
@@ -49,7 +50,6 @@ export default function Login() {
   const [cooldown, setCooldown] = useState(0);
   const [otpSent, setOtpSent] = useState(false);
   const [sentTo, setSentTo] = useState("");
-  const [demoCode, setDemoCode] = useState("");
   const [resetMode, setResetMode] = useState(false);
   const [error, setError] = useState("");
   const [isSignup, setIsSignup] = useState(false);
@@ -88,7 +88,6 @@ export default function Login() {
     setOtpSent(false);
     setSentTo("");
     setCode("");
-    setDemoCode("");
     setCooldown(0);
   };
 
@@ -112,29 +111,43 @@ export default function Login() {
     return value;
   };
 
+  // Login / OTP / password reset me mobile ya email - dono chalenge.
+  const validLoginId = () => {
+    const value = identifier.trim();
+    if (!value) {
+      setError(t("login_mobile_required"));
+      return null;
+    }
+    if (!PHONE_RE.test(value) && !isEmailIdentifier(value)) {
+      setError("Enter a valid 10-digit mobile number or email address");
+      return null;
+    }
+    return value;
+  };
+
   const sendOtp = async () => {
     if (busy || sending || cooldown) return;
-    const phone = validPhone();
-    if (!phone) return;
+    const loginId = validLoginId();
+    if (!loginId) return;
 
     setSending(true);
     setError("");
     try {
-      const res = await api.post("/auth/otp/request", { identifier: phone });
+      const res = await api.post("/auth/otp/request", { identifier: loginId });
+      const data = res.data || {};
+      // Asli delivery: email ho to email par, phone ho to SMS gateway se.
+      await deliverOtp(data.channel, data.target, data.code);
       setOtpSent(true);
       setCode("");
-      setSentTo(res.data?.sent_to || "");
-      setCooldown(res.data?.resend_after || 45);
-      const dev = res.data?.dev_code || "";
-      setDemoCode(dev);
-      if (dev) setCode(dev);
-      toast.success(t("login_otp_sent"));
+      setSentTo(data.sent_to || "");
+      setCooldown(data.resend_after || 45);
+      toast.success(data.channel === "email" ? "OTP email par bhej diya" : "OTP SMS par bhej diya");
       setTimeout(() => codeRef.current?.focus(), 60);
     } catch (err) {
       if (err?.response?.status === 429) {
         setCooldown(Number(err?.response?.headers?.["retry-after"]) || 45);
       }
-      setError(errorMessage(err, t("login_error")));
+      setError(err?.message || errorMessage(err, t("login_error")));
     } finally {
       setSending(false);
     }
@@ -143,8 +156,8 @@ export default function Login() {
   const submitOtp = async (event) => {
     event.preventDefault();
     if (busy) return;
-    const phone = validPhone();
-    if (!phone) return;
+    const loginId = validLoginId();
+    if (!loginId) return;
     const digits = code.replace(/\D/g, "");
     if (digits.length < 4) {
       setError(t("login_otp_enter"));
@@ -159,7 +172,7 @@ export default function Login() {
           setError(t("login_password_short"));
           return;
         }
-        await resetPassword(phone, digits, newPassword);
+        await resetPassword(loginId, digits, newPassword);
         toast.success(t("login_password_reset_done"));
         setResetMode(false);
         setNewPassword("");
@@ -167,7 +180,7 @@ export default function Login() {
         switchMode("password");
         return;
       }
-      const user = await loginWithOtp(phone, digits);
+      const user = await loginWithOtp(loginId, digits);
       toast.success(`${t("login_signed_in")} - ${user?.name || "User"}`);
     } catch (err) {
       setError(errorMessage(err, t("login_bad_credentials")));
@@ -181,8 +194,8 @@ export default function Login() {
   const submitPassword = async (event) => {
     event.preventDefault();
     if (busy) return;
-    const phone = validPhone();
-    if (!phone) return;
+    const loginId = validLoginId();
+    if (!loginId) return;
     if (!password) {
       setError(t("login_empty"));
       return;
@@ -191,7 +204,7 @@ export default function Login() {
     setBusy(true);
     setError("");
     try {
-      const user = await login(phone, password);
+      const user = await login(loginId, password);
       toast.success(`${t("login_signed_in")} - ${user?.name || "User"}`);
     } catch (err) {
       setError(errorMessage(err, t("login_bad_credentials")));
@@ -441,24 +454,19 @@ export default function Login() {
             ) : passwordMode ? (
               <form className="mt-5 space-y-4" onSubmit={submitPassword}>
                 <Field label={t("login_mobile")} htmlFor="login-password-phone">
-                  <div className="flex items-center gap-2">
-                    <span className="flex h-[38px] items-center rounded-lg border border-ink-200 bg-ink-50 px-3 text-sm font-bold text-ink-600">
-                      +91
-                    </span>
-                    <Input
-                      id="login-password-phone"
-                      value={identifier}
-                      onChange={(e) => {
-                        setIdentifier(e.target.value.replace(/\D/g, "").slice(0, 10));
-                        if (error) setError("");
-                      }}
-                      inputMode="numeric"
-                      autoComplete="tel-national"
-                      autoFocus
-                      placeholder="98765 43210"
-                      className="tracking-wide"
-                    />
-                  </div>
+                  <Input
+                    id="login-password-phone"
+                    value={identifier}
+                    onChange={(e) => {
+                      setIdentifier(e.target.value.slice(0, 60));
+                      if (error) setError("");
+                    }}
+                    inputMode="email"
+                    autoComplete="username"
+                    autoFocus
+                    placeholder="98765 43210 ya email@example.com"
+                    className="tracking-wide"
+                  />
                 </Field>
 
                 <Field label={t("login_password")} htmlFor="login-pass">
@@ -523,24 +531,19 @@ export default function Login() {
             ) : (
               <form className="mt-5 space-y-4" onSubmit={submitOtp}>
                 <Field label={t("login_mobile")} htmlFor="login-phone">
-                  <div className="flex items-center gap-2">
-                    <span className="flex h-[38px] items-center rounded-lg border border-ink-200 bg-ink-50 px-3 text-sm font-bold text-ink-600">
-                      +91
-                    </span>
-                    <Input
-                      id="login-phone"
-                      value={identifier}
-                      onChange={(e) => {
-                        setIdentifier(e.target.value.replace(/\D/g, "").slice(0, 10));
-                        if (error) setError("");
-                      }}
-                      inputMode="numeric"
-                      autoComplete="tel-national"
-                      autoFocus
-                      placeholder="98765 43210"
-                      className="tracking-wide"
-                    />
-                  </div>
+                  <Input
+                    id="login-phone"
+                    value={identifier}
+                    onChange={(e) => {
+                      setIdentifier(e.target.value.slice(0, 60));
+                      if (error) setError("");
+                    }}
+                    inputMode="email"
+                    autoComplete="username"
+                    autoFocus
+                    placeholder="98765 43210 ya email@example.com"
+                    className="tracking-wide"
+                  />
                 </Field>
 
                 <Field label={t("login_otp_label")} htmlFor="login-code">
@@ -563,14 +566,6 @@ export default function Login() {
                 {sentTo ? (
                   <p className="text-[11px] font-semibold text-emerald-700">
                     {t("login_otp_sent_to")} {sentTo}
-                  </p>
-                ) : null}
-
-                {demoCode ? (
-                  <p className="flex items-center gap-2 rounded-lg border border-sky-200 bg-sky-50 px-3 py-2 text-xs font-bold text-sky-700">
-                    <DeviceMobile size={15} weight="duotone" className="shrink-0" />
-                    Demo mode — OTP: <span className="font-mono tracking-widest">{demoCode}</span>
-                    (auto-filled, abhi Verify dabao)
                   </p>
                 ) : null}
 
