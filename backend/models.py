@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 TRIP_STATUSES = ["Pending", "In-Transit", "Delivered", "Paid", "Cancelled"]
 TRUCK_STATUSES = ["Available", "On-Trip", "Maintenance"]
 EXPENSE_CATEGORIES = ["Fuel", "Toll", "Maintenance", "Driver Advance", "Other"]
-PAYMENT_MODES = ["Cash", "Bank", "UPI", "Cheque"]
+PAYMENT_MODES = ["Cash", "Bank", "UPI", "Net Banking", "Account Transfer", "PhonePe", "Google Pay", "Paytm", "Cheque"]
 
 
 class LoginRequest(BaseModel):
@@ -162,7 +162,7 @@ class PaymentBase(BaseModel):
     trip_id: str
     amount: float = Field(gt=0)
     date: date
-    mode: Literal["Cash", "Bank", "UPI", "Cheque"]
+    mode: Literal["Cash", "Bank", "UPI", "Net Banking", "Account Transfer", "PhonePe", "Google Pay", "Paytm", "Cheque"]
     reference: str = ""
     note: str = ""
 
@@ -174,6 +174,6 @@ class PaymentCreate(PaymentBase):
 class PaymentUpdate(BaseModel):
     amount: Optional[float] = Field(default=None, gt=0)
     date: Optional[date] = None
-    mode: Optional[Literal["Cash", "Bank", "UPI", "Cheque"]] = None
+    mode: Optional[Literal["Cash", "Bank", "UPI", "Net Banking", "Account Transfer", "PhonePe", "Google Pay", "Paytm", "Cheque"]] = None
     reference: Optional[str] = None
     note: Optional[str] = None

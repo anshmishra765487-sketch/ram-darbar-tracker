@@ -186,7 +186,7 @@ async def scan_payment(trip_id: str, payload: dict, user: dict = Depends(current
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "Enter the amount received")
 
     mode = payload.get("mode", "UPI")
-    if mode not in {"Cash", "Bank", "UPI", "Cheque"}:
+    if mode not in {"Cash", "Bank", "UPI", "Net Banking", "Account Transfer", "PhonePe", "Google Pay", "Paytm", "Cheque"}:
         mode = "UPI"
 
     reference = str(payload.get("reference") or payload.get("txn_id") or "").strip()

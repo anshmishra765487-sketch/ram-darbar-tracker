@@ -27,7 +27,17 @@ export function todayISO() {
 export const TRIP_STATUSES = ["Pending", "In-Transit", "Delivered", "Paid", "Cancelled"];
 export const TRUCK_STATUSES = ["Available", "On-Trip", "Maintenance"];
 export const EXPENSE_CATEGORIES = ["Fuel", "Toll", "Maintenance", "Driver Advance", "Other"];
-export const PAYMENT_MODES = ["Cash", "Bank", "UPI", "Cheque"];
+export const PAYMENT_MODES = [
+  "Cash",
+  "Bank",
+  "UPI",
+  "Net Banking",
+  "Account Transfer",
+  "PhonePe",
+  "Google Pay",
+  "Paytm",
+  "Cheque",
+];
 
 export const STATUS_STYLE = {
   Pending: "bg-amber-100 text-amber-800 ring-amber-200",

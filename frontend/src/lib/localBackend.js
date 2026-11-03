@@ -1018,7 +1018,9 @@ function scanPayment(tripId, body) {
   if (!trip) throw httpError(404, "Trip not found");
   const amount = Number(body.amount);
   if (!amount || amount <= 0) throw httpError(400, "Enter the amount received");
-  const mode = ["Cash", "Bank", "UPI", "Cheque"].includes(body.mode) ? body.mode : "UPI";
+  const mode = ["Cash", "Bank", "UPI", "Net Banking", "Account Transfer", "PhonePe", "Google Pay", "Paytm", "Cheque"].includes(body.mode)
+    ? body.mode
+    : "UPI";
   const record = {
     trip_id: tripId,
     party_name: trip.party_name || "",

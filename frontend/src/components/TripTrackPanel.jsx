@@ -2,13 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowClockwise, Crosshair, MapPin, QrCode } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { api, errorMessage } from "../lib/api";
-import { rupees } from "../lib/utils";
+import { rupees, PAYMENT_MODES } from "../lib/utils";
 import { Button } from "./ui/button";
 import { Card, CardBody, CardHeader } from "./ui/card";
 import { Field, Input, Select } from "./ui/input";
 import { Modal } from "./ui/modal";
 
-const MODES = ["UPI", "Cash", "Bank", "Cheque"];
+const MODES = PAYMENT_MODES;
 
 /** OpenStreetMap se map tile + marker (koi API key nahi chahiye). */
 function TrackMap({ points }) {
