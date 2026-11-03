@@ -14,7 +14,7 @@ function withTimeout(promise, ms, fallbackMessage) {
 // Phone number E.164 format me: +91XXXXXXXXXX
 export async function sendFirebasePhoneOtp(phoneNumber) {
   const verifier = new RecaptchaVerifier(auth, "firebase-recaptcha-container", {
-    size: "normal",
+    size: "invisible",
     timeout: 60,
     captcha: { provider: "reCAPTCHA" },
   });
