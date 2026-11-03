@@ -18,9 +18,10 @@ async function call(method, url, body, config) {
   const trimmed = String(url).split("?")[0];
   const skipPush = trimmed === "/auth/login" || trimmed === "/auth/otp/verify" || trimmed === "/auth/signup";
 
-  // Login se pehle us number ka cloud data pull karo taaki is device par bhi dikhe.
-  if (upper === "POST" && (trimmed === "/auth/login" || trimmed === "/auth/otp/verify")) {
-    await beforeLogin(body && (body.identifier || body.phone));
+  // Login / OTP se pehle users registry pull karo taaki account mil jaye.
+  const authEndpoints = ["/auth/login", "/auth/otp/request", "/auth/otp/verify"];
+  if (upper === "POST" && authEndpoints.includes(trimmed)) {
+    await beforeLogin();
   }
 
   const data = request(method, url, body);

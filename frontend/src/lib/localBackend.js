@@ -2,10 +2,16 @@
 // Ye backend FastAPI ke endpoints ko JS me dobara likhta hai, isliye app
 // bina kisi server ke chalti hai (kisi bhi network par, GitHub Pages par bhi).
 
+// Users ki list (registry) sabke liye ek hi rehti hai - sirf login karne ke liye.
+// Business data (trips/expenses/payments...) har user ka apna alag bucket me rehta hai.
 const DB_KEY = "rdt_offline_db_v1";
+const BUCKET_PREFIX = "rdt_user_data_";
+const ACTIVE_KEY = "rdt_active_user";
+const MIGRATED_KEY = "rdt_buckets_v1";
 const TOKEN_KEY = "rdt_token";
 const USER_KEY = "rdt_user";
-const COLLECTIONS = ["users", "trucks", "drivers", "trips", "expenses", "payments", "locations", "audit"];
+const BUSINESS_COLLECTIONS = ["trucks", "drivers", "trips", "expenses", "payments", "locations", "audit"];
+const COLLECTIONS = ["users", ...BUSINESS_COLLECTIONS];
 
 const OWNER = {
   _id: "local-owner",
@@ -98,42 +104,138 @@ function ensureOwner(db) {
   return changed;
 }
 
-function freshDb() {
+function freshBusiness() {
   const db = {};
-  for (const name of COLLECTIONS) db[name] = [];
-  db.users.push({ ...OWNER, created_at: nowIso() });
+  for (const name of BUSINESS_COLLECTIONS) db[name] = [];
   return db;
 }
 
-function loadDb() {
+function freshDb() {
+  return { users: [{ ...OWNER, created_at: nowIso() }], ...freshBusiness() };
+}
+
+function pickBusiness(source) {
+  const business = freshBusiness();
+  if (!source || typeof source !== "object") return business;
+  for (const name of BUSINESS_COLLECTIONS) {
+    if (Array.isArray(source[name])) business[name] = source[name];
+  }
+  return business;
+}
+
+// --- users registry (shared) ---------------------------------------------
+
+function saveRegistry(users) {
+  try {
+    // Sirf users rakho - business data registry me nahi.
+    localStorage.setItem(DB_KEY, JSON.stringify({ users }));
+  } catch {
+    /* storage full / disabled */
+  }
+}
+
+function readRegistry() {
   try {
     const raw = localStorage.getItem(DB_KEY);
     if (raw) {
       const parsed = JSON.parse(raw);
-      for (const name of COLLECTIONS) if (!Array.isArray(parsed[name])) parsed[name] = [];
-      if (ensureOwner(parsed)) saveDb(parsed);
+      if (!Array.isArray(parsed.users)) parsed.users = [];
+      if (!parsed.users.length) parsed.users.push({ ...OWNER, created_at: nowIso() });
+      ensureOwner(parsed);
       return parsed;
     }
   } catch {
     /* corrupted storage -> start fresh */
   }
   const db = freshDb();
-  saveDb(db);
+  saveRegistry(db.users);
   return db;
 }
 
-function saveDb(db) {
+// --- per-user business buckets -------------------------------------------
+
+function bucketKey(userId) {
+  return `${BUCKET_PREFIX}${userId}`;
+}
+
+function loadBucket(userId) {
+  if (!userId) return null;
   try {
-    localStorage.setItem(DB_KEY, JSON.stringify(db));
+    const raw = localStorage.getItem(bucketKey(userId));
+    if (!raw) return null;
+    return pickBusiness(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
+function saveBucket(userId, business, updatedAt) {
+  if (!userId) return;
+  try {
+    const payload = {
+      ...pickBusiness(business),
+      // Local changes ka time - cloud se compare karke latest jeetta hai.
+      _updatedAt: Number(updatedAt) || Date.now(),
+    };
+    localStorage.setItem(bucketKey(userId), JSON.stringify(payload));
   } catch {
     /* storage full / disabled */
   }
 }
 
-let DB = loadDb();
+export function getBucketUpdatedAt(userId) {
+  const id = String(userId || "");
+  if (!id) return 0;
+  try {
+    const raw = localStorage.getItem(bucketKey(id));
+    if (!raw) return 0;
+    const parsed = JSON.parse(raw);
+    return Number(parsed && parsed._updatedAt) || 0;
+  } catch {
+    return 0;
+  }
+}
 
-function persist() {
-  saveDb(DB);
+// Purana shared local data sirf owner ke bucket me le jao (ek hi baar).
+function migrateLegacyLocal(legacy) {
+  try {
+    if (localStorage.getItem(MIGRATED_KEY)) return;
+    localStorage.setItem(MIGRATED_KEY, "1");
+    const business = pickBusiness(legacy);
+    if (BUSINESS_COLLECTIONS.some((name) => business[name].length > 0) && !loadBucket(OWNER._id)) {
+      saveBucket(OWNER._id, business);
+    }
+  } catch {
+    /* ignore */
+  }
+}
+
+function restoreActiveId(users) {
+  try {
+    const stored = localStorage.getItem(ACTIVE_KEY) || "";
+    if (stored && users.some((user) => user._id === stored)) return stored;
+  } catch {
+    /* ignore */
+  }
+  return "";
+}
+
+const initialRegistry = readRegistry();
+migrateLegacyLocal(initialRegistry);
+saveRegistry(initialRegistry.users);
+
+let REGISTRY = { users: initialRegistry.users };
+let activeUserId = restoreActiveId(REGISTRY.users);
+let DB = {
+  users: REGISTRY.users,
+  ...(activeUserId ? loadBucket(activeUserId) || freshBusiness() : freshBusiness()),
+};
+if (activeUserId) saveBucket(activeUserId, DB);
+
+function persist(updatedAt) {
+  REGISTRY.users = DB.users;
+  saveRegistry(DB.users);
+  if (activeUserId) saveBucket(activeUserId, DB, updatedAt);
 }
 
 // --- audit / activity log -------------------------------------------------
@@ -267,10 +369,16 @@ function findUserByPhone(value) {
 }
 
 function currentUserRecord() {
-  const token = localStorage.getItem(TOKEN_KEY) || "";
+  let token = "";
+  try {
+    token = localStorage.getItem(TOKEN_KEY) || "";
+  } catch {
+    /* ignore */
+  }
   const match = /^offline:(.+)$/.exec(token);
-  const id = match ? match[1] : OWNER._id;
-  return findOne("users", { _id: id }) || findOne("users", { _id: OWNER._id }) || DB.users[0];
+  const id = match ? match[1] : activeUserId;
+  if (!id) return null;
+  return findOne("users", { _id: id }) || null;
 }
 
 function publicUser(user) {
@@ -371,6 +479,8 @@ function authLogin(body) {
   if (!user || user.password_hash !== String(body.password)) {
     throw httpError(401, "Wrong mobile number or password");
   }
+  // Login event usi user ke apne bucket me jaye.
+  setActiveUser(user._id);
   logEvent({
     type: "login",
     action: "auth.login",
@@ -481,6 +591,8 @@ function authOtpVerify(body) {
   const user = findUser(String(body.identifier || "").trim());
   if (!user) throw httpError(404, "No account found for this mobile number");
   checkOtp(user._id, body.code);
+  // Login event usi user ke apne bucket me jaye.
+  setActiveUser(user._id);
   logEvent({
     type: "login",
     action: "auth.login_otp",
@@ -1811,6 +1923,8 @@ export function ensureSession() {
   try {
     if (localStorage.getItem(TOKEN_KEY)) return;
     const owner = findOne("users", { _id: OWNER._id }) || DB.users[0];
+    if (!owner) return;
+    setActiveUser(owner._id);
     localStorage.setItem(TOKEN_KEY, `offline:${owner._id}`);
     localStorage.setItem(USER_KEY, JSON.stringify(publicUser(owner)));
   } catch {
@@ -1819,7 +1933,8 @@ export function ensureSession() {
 }
 
 export function resetLocalData() {
-  DB = freshDb();
+  // Sirf active user ka business data saaf karo, users registry nahi.
+  DB = { users: DB.users, ...freshBusiness() };
   persist();
 }
 
@@ -1834,17 +1949,94 @@ export function getActivePhone() {
   return user ? normalizePhone(user.phone) : "";
 }
 
+export function getActiveUserId() {
+  return activeUserId;
+}
+
+// Kisi user ka bucket active karo - uske baad saare business endpoints
+// sirf usi user ka data padhte/likhte hain.
+export function setActiveUser(userId) {
+  const id = String(userId || "");
+  const registry = readRegistry();
+  REGISTRY = { users: registry.users };
+  activeUserId = id && registry.users.some((user) => user._id === id) ? id : "";
+  if (activeUserId && !loadBucket(activeUserId)) saveBucket(activeUserId, freshBusiness());
+  DB = {
+    users: registry.users,
+    ...(activeUserId ? loadBucket(activeUserId) || freshBusiness() : freshBusiness()),
+  };
+  try {
+    if (activeUserId) localStorage.setItem(ACTIVE_KEY, activeUserId);
+    else localStorage.removeItem(ACTIVE_KEY);
+  } catch {
+    /* ignore */
+  }
+  return activeUserId;
+}
+
+export function getUsers() {
+  return JSON.parse(JSON.stringify(DB.users));
+}
+
+// Cloud se aayi users list ko local registry me merge karo (kuch bhi delete na ho).
+export function setUsers(next) {
+  if (!Array.isArray(next)) return getUsers();
+  const merged = DB.users.map((user) => ({ ...user }));
+  for (const incoming of next) {
+    if (!incoming || !incoming._id) continue;
+    const phone = normalizePhone(incoming.phone);
+    const index = merged.findIndex(
+      (user) => user._id === incoming._id || (phone && normalizePhone(user.phone) === phone),
+    );
+    if (index >= 0) merged[index] = { ...merged[index], ...incoming };
+    else merged.push({ ...incoming });
+  }
+  const box = { users: merged };
+  ensureOwner(box);
+  DB.users = box.users;
+  REGISTRY.users = box.users;
+  persist();
+  return getUsers();
+}
+
+export function getBusinessDatabase() {
+  return JSON.parse(JSON.stringify(pickBusiness(DB)));
+}
+
+export function setBusinessDatabase(next, options = {}) {
+  if (!next || typeof next !== "object") return false;
+  const business = pickBusiness(next);
+  for (const name of BUSINESS_COLLECTIONS) {
+    if (options.mergeAudit && name === "audit") {
+      // Login events local me bhi bane hote hain - unhe cloud data ke saath
+      // mila do, warna wo gum ho jayenge.
+      const map = new Map();
+      for (const entry of [...(DB.audit || []), ...business.audit]) {
+        if (entry && entry._id) map.set(entry._id, entry);
+      }
+      DB.audit = Array.from(map.values())
+        .sort((a, b) => String(a.at || "").localeCompare(String(b.at || "")))
+        .slice(-AUDIT_LIMIT);
+    } else {
+      DB[name] = business[name];
+    }
+  }
+  // Cloud se aaya data ho to uska timestamp rakho, nahi to abhi ka.
+  persist(options.updatedAt);
+  return true;
+}
+
+// Backup/export ke liye poora data (users + business).
 export function getDatabase() {
   return JSON.parse(JSON.stringify(DB));
 }
 
+// Purane backup restore / cloud data load ke liye.
 export function setDatabase(next) {
   if (!next || typeof next !== "object") return false;
-  const rebuilt = {};
-  for (const name of COLLECTIONS) rebuilt[name] = Array.isArray(next[name]) ? next[name] : [];
-  if (!rebuilt.users.length) rebuilt.users.push({ ...OWNER, created_at: nowIso() });
-  const healed = ensureOwner(rebuilt);
-  DB = rebuilt;
-  persist();
-  return healed;
+  if (Array.isArray(next.users) && next.users.length) setUsers(next.users);
+  if (BUSINESS_COLLECTIONS.some((name) => Array.isArray(next[name]))) {
+    setBusinessDatabase(next);
+  }
+  return false;
 }

@@ -1,6 +1,13 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { api } from "./api";
-import { start as startCloud, resume as resumeCloud, schedulePush as pushCloud, pushAccount } from "./cloudSync";
+import {
+  activate as activateCloud,
+  deactivate as deactivateCloud,
+  flush as flushCloud,
+  start as startCloud,
+  resume as resumeCloud,
+  pushAccount,
+} from "./cloudSync";
 
 const TOKEN_KEY = "rdt_token";
 const USER_KEY = "rdt_user";
@@ -42,7 +49,10 @@ export function AuthProvider({ children }) {
         setUser(res.data);
         localStorage.setItem(USER_KEY, JSON.stringify(res.data));
       } catch {
-        if (!cancelled) logoutLocal();
+        if (!cancelled) {
+          deactivateCloud();
+          logoutLocal();
+        }
       } finally {
         if (!cancelled) setChecking(false);
       }
@@ -52,14 +62,13 @@ export function AuthProvider({ children }) {
     };
   }, [token, logoutLocal]);
 
-  const applySession = useCallback((data) => {
+  const applySession = useCallback(async (data) => {
     localStorage.setItem(TOKEN_KEY, data.access_token);
     localStorage.setItem(USER_KEY, JSON.stringify(data.user));
+    // Pehle us user ka apna data load karo, phir UI ko login dikhao.
+    await activateCloud(data.user);
     setToken(data.access_token);
     setUser(data.user);
-    // Login hone ke baad cloud sync chalu karo.
-    startCloud();
-    pushCloud();
     return data.user;
   }, []);
 
@@ -117,8 +126,15 @@ export function AuthProvider({ children }) {
     return res.data;
   }, []);
 
-  const logout = useCallback(() => {
+  const logout = useCallback(async () => {
     api.post("/auth/logout").catch(() => {});
+    // Pending changes cloud par bhejo, phir sync band + active user hatao.
+    try {
+      await flushCloud();
+    } catch {
+      /* offline - local data safe hai */
+    }
+    deactivateCloud();
     logoutLocal();
   }, [logoutLocal]);
 
