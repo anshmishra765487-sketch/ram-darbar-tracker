@@ -166,6 +166,9 @@ export default function Login() {
         setCooldown(Number(err?.response?.headers?.["retry-after"]) || 45);
       }
       setError(err?.message || errorMessage(err, t("login_error")));
+      // Retry layak ho: cooldown reset karo, naye confirmation bano.
+      setCooldown(0);
+      setFbConfirmation(null);
     } finally {
       setSending(false);
     }

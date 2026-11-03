@@ -4,19 +4,6 @@
 import { getAuth, RecaptchaVerifier, signInWithPhoneNumber } from "firebase/auth";
 import { app, auth } from "./firebase";
 
-let verifierPromise = null;
-
-function getVerifier() {
-  if (!verifierPromise) {
-    verifierPromise = new RecaptchaVerifier(auth, "firebase-recaptcha-container", {
-      size: "normal",
-      timeout: 60,
-      captcha: { provider: "reCAPTCHA" },
-    });
-  }
-  return verifierPromise;
-}
-
 function withTimeout(promise, ms, fallbackMessage) {
   return Promise.race([
     promise,
@@ -26,7 +13,12 @@ function withTimeout(promise, ms, fallbackMessage) {
 
 // Phone number E.164 format me: +91XXXXXXXXXX
 export async function sendFirebasePhoneOtp(phoneNumber) {
-  const confirmation = await withTimeout(signInWithPhoneNumber(getAuth(app), phoneNumber, await getVerifier()), 60000, "SMS bhejne me der ho rahi hai, retry karo");
+  const verifier = new RecaptchaVerifier(auth, "firebase-recaptcha-container", {
+    size: "normal",
+    timeout: 60,
+    captcha: { provider: "reCAPTCHA" },
+  });
+  const confirmation = await withTimeout(signInWithPhoneNumber(getAuth(app), phoneNumber, verifier), 60000, "SMS bhejne me der ho rahi hai, retry karo");
   return confirmation;
 }
 
