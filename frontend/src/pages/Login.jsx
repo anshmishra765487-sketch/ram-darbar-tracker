@@ -136,10 +136,10 @@ export default function Login() {
     setSending(true);
     setError("");
     try {
-      // Firebase Phone Auth se hi phone OTP bhej rahe hain (real SMS via Firebase).
+      // Firebase phone number E.164 format me chahiye: +91XXXXXXXXXX
       if (!resetMode && !isEmailIdentifier(loginId)) {
         const digits = loginId.replace(/\D/g, "");
-        const phoneNumber = `91${digits.slice(-10)}`;
+        const phoneNumber = `+91${digits.slice(-10)}`;
         const confirmation = await sendFirebasePhoneOtp(phoneNumber);
         setFbConfirmation(confirmation);
         setOtpSent(true);
@@ -207,8 +207,7 @@ export default function Login() {
         const user = await loginWithFirebaseUser(fbUser);
         toast.success(`${t("login_signed_in")} - ${user?.name || "User"}`);
         return;
-      }
-      const user = await loginWithOtp(loginId, digits);
+      }      const user = await loginWithOtp(loginId, digits);
       toast.success(`${t("login_signed_in")} - ${user?.name || "User"}`);
     } catch (err) {
       setError(errorMessage(err, t("login_bad_credentials")));
