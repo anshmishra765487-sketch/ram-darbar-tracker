@@ -227,7 +227,11 @@ export default function Trips() {
     try {
       await api.put(`/trips/${trip._id}`, { status });
       toast.success(`${t("f_status")}: ${status}`);
-      load();
+      // Trip complete (Paid) hota hai to payment scanner / UPI QR modal auto open karo.
+      await load();
+      if (status === "Paid") {
+        setTrackTrip({ ...trip, status });
+      }
     } catch (error) {
       toast.error(errorMessage(error));
     }

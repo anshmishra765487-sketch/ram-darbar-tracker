@@ -1,5 +1,6 @@
 import { request } from "./localBackend";
 import { beforeLogin, schedulePush } from "./cloudSync";
+import { buildUpiLink, getPaymentConfig } from "./paymentConfig";
 
 // Offline app: koi network / backend nahi. Sab kuch localStorage me chalta hai.
 // Purana axios wala code hataya gaya, lekin response ka shape same rakha
@@ -105,6 +106,19 @@ function biltyLines(trip) {
   row("Extra kharcha", money(trip.extra_expense_total));
   row("Net profit", money(trip.trade_profit));
   rule();
+
+  add("PAYMENT / UPI", { bold: true, size: 12 });
+  const payCfg = getPaymentConfig();
+  const payUpiId = String(payCfg?.upiId || "").trim();
+  const payee = String(payCfg?.payeeName || "Ram Darbar Transport").trim();
+  row("Payee UPI ID", payUpiId);
+  row("Payee Name", payee);
+  row("Pending Amount", money(trip.pending_amount));
+  const payLink = buildUpiLink({ upiId: payUpiId, payeeName: payee, amount: trip.pending_amount, note: trip.party_name });
+  if (payLink) row("UPI Intent / Deep Link", payLink);
+  rule();
+  add("SCAN & PAY", { bold: true, size: 12 });
+  add("Party ko QR / UPI scanner se payment karwalein. Scanned payment milte hi trip auto Paid ho jata hai.", { size: 10 });
 
   add("SUMMARY", { bold: true, size: 12 });
   row("Profit", money(trip.profit));

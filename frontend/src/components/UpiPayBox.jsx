@@ -13,7 +13,7 @@ import { Field, Input } from "./ui/input";
  * Amount optional hota hai (pending pass hota hai).
  */
 export default function UpiPayBox({ upiId, payeeName, qrImage, amount, note }) {
-  const [tab, setTab] = useState("upi");
+  const [tab, setTab] = useState("qr");
   const [amountText, setAmountText] = useState(String(amount || 0));
   const [copied, setCopied] = useState(false);
 

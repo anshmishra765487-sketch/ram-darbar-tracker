@@ -76,6 +76,7 @@ export default function TripTrackPanel({ trip, open, onClose }) {
 
   const tripId = trip?._id;
   const pending = Math.max(Number(trip?.pending_amount || 0), 0);
+  const due = Math.max(Number(request?.pending_amount ?? trip?.pending_amount ?? 0) || 0, 0);
   const paymentCfg = getPaymentConfig();
 
   const load = useCallback(async () => {
@@ -146,6 +147,10 @@ export default function TripTrackPanel({ trip, open, onClose }) {
       toast.success(res.data.message);
       setReference("");
       await load();
+      if (res.data.trip_completed) {
+        // Trip complete (full payment) hote he payment collector / scanner view me hi rahein.
+        return;
+      }
       onClose?.();
     } catch (error) {
       toast.error(errorMessage(error));
@@ -211,7 +216,7 @@ export default function TripTrackPanel({ trip, open, onClose }) {
             subtitle="UPI ID se ya QR / scanner se payment lein"
           />
           <CardBody className="space-y-3">
-            {pending <= 0 ? (
+            {due <= 0 ? (
               <div className="rounded-xl bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-700">
                 Is trip ka pura payment aa chuka hai — order Paid.
               </div>
@@ -221,7 +226,7 @@ export default function TripTrackPanel({ trip, open, onClose }) {
                   upiId={request?.vpa || paymentCfg.upiId}
                   payeeName={request?.payee_name || paymentCfg.payeeName}
                   qrImage={request?.qr_image}
-                  amount={pending}
+                  amount={due}
                   note={request?.note}
                 />
 
