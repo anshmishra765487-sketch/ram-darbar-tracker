@@ -129,10 +129,6 @@ function biltyLines(trip, image) {
   const payLink = buildUpiLink({ upiId: payUpiId, payeeName: payee, amount: trip.pending_amount, note: trip.party_name });
   if (payLink) row("UPI Intent / Deep Link", payLink);
   rule();
-  if (image) add("SCAN & PAY", { bold: true, size: 12, imageWith: true, imageX: 40, imageY: 445 });
-  else add("SCAN & PAY", { bold: true, size: 12 });
-  add("Party ko QR / UPI scanner se payment karwalein. Scanned payment milte hi trip auto Paid ho jata hai.", { size: 10 });
-
   add("SUMMARY", { bold: true, size: 12 });
   row("Profit", money(trip.profit));
   if (trip.is_loss) add("NOTE: This trip is running at a LOSS.", { bold: true, size: 11 });
