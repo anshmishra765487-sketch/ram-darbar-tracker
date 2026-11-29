@@ -69,7 +69,7 @@ async function loadQrImage() {
   return { width: img.naturalWidth, height: img.naturalHeight, data: bytes };
 }
 
-function biltyLines(trip) {
+function biltyLines(trip, image) {
   const lines = [];
   const add = (text, opts = {}) => lines.push({ text, ...opts });
   const rule = () => add("------------------------------------------------------------", { size: 9 });
@@ -129,7 +129,8 @@ function biltyLines(trip) {
   const payLink = buildUpiLink({ upiId: payUpiId, payeeName: payee, amount: trip.pending_amount, note: trip.party_name });
   if (payLink) row("UPI Intent / Deep Link", payLink);
   rule();
-  add("SCAN & PAY", { bold: true, size: 12, imageWith: true, imageX: 40, imageY: 445 });
+  if (image) add("SCAN & PAY", { bold: true, size: 12, imageWith: true, imageX: 40, imageY: 445 });
+  else add("SCAN & PAY", { bold: true, size: 12 });
   add("Party ko QR / UPI scanner se payment karwalein. Scanned payment milte hi trip auto Paid ho jata hai.", { size: 10 });
 
   add("SUMMARY", { bold: true, size: 12 });
@@ -187,8 +188,13 @@ function buildPdf(lines, image) {
 
 export async function downloadBilty(tripId, partyName) {
   const trip = request("GET", `/accounts/trip/${tripId}`);
-  const image = await loadQrImage();
-  const pdf = buildPdf(biltyLines(trip), image);
+  let image = null;
+  try {
+    image = await loadQrImage();
+  } catch {
+    image = null;
+  }
+  const pdf = buildPdf(biltyLines(trip, image), image);
   const blob = new Blob([pdf], { type: "application/pdf" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
