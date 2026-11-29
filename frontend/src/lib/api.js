@@ -66,6 +66,7 @@ function biltyLines(trip) {
 
   add("RAM DARBAR TRANSPORT", { size: 18, bold: true });
   add("Goods Consignment Note / Bilty", { size: 11 });
+  add("==================================================", { size: 8, mono: true, bold: true });
   rule();
   row("Bilty No", trip._id ? String(trip._id).slice(-8).toUpperCase() : "-");
   row("Date", trip.date || "-");
@@ -307,6 +308,7 @@ export function buildOwnerReportPdf(report) {
 
   add("RAM DARBAR TRACKER", { size: 18, bold: true });
   add("Owner Report - Staff Activity & Business Data", { size: 11 });
+  add("==================================================", { size: 8, mono: true, bold: true });
   add(`Period: ${dayText(report.range.from)} to ${dayText(report.range.to)}`, { size: 10 });
   add(`Generated: ${stampText(report.generated_at)}`, { size: 9 });
   add(`Owner: ${report.owner.name || "Owner"}${report.owner.phone ? ` (+91 ${report.owner.phone})` : ""}`, { size: 9 });
@@ -318,6 +320,14 @@ export function buildOwnerReportPdf(report) {
   add(`Pending from parties  : ${inr(report.totals.pending)}`, { size: 10, mono: true });
   add(`Expenses recorded     : ${inr(report.totals.expenses)}`, { size: 10, mono: true });
   add(`Logins in this period : ${report.totals.logins}`, { size: 10, mono: true });
+
+  section("PAYMENT / UPI");
+  const ownerPayCfg = getPaymentConfig();
+  add(`Payee UPI ID           : ${String(ownerPayCfg?.upiId || "-")}`, { size: 10, mono: true });
+  add(`Payee Name             : ${String(ownerPayCfg?.payeeName || "-")}`, { size: 10, mono: true });
+  add(`Total received         : ${inr(report.totals.received)}`, { size: 10, mono: true });
+  add(`Pending from parties   : ${inr(report.totals.pending)}`, { size: 10, mono: true });
+  add(`Scanner / QR           : ${String(ownerPayCfg?.qrImage || "Navi QR")}`, { size: 10, mono: true });
 
   section("STAFF ACTIVITY");
   const staffWidths = [22, 7, 7, 6, 15, 13, 15, 9];
