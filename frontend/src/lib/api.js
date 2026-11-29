@@ -58,6 +58,17 @@ function money(value) {
   return `Rs ${number.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
+async function loadQrImage() {
+  const base = (import.meta && import.meta.env && import.meta.env.BASE_URL) || "/";
+  const img = new Image();
+  img.src = `${base}payment-qr.jpeg`;
+  await img.decode();
+  const bin = atob(String(img.src).split(",")[1] || "");
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i += 1) bytes[i] = bin.charCodeAt(i);
+  return { width: img.naturalWidth, height: img.naturalHeight, data: bytes };
+}
+
 function biltyLines(trip) {
   const lines = [];
   const add = (text, opts = {}) => lines.push({ text, ...opts });
@@ -118,7 +129,7 @@ function biltyLines(trip) {
   const payLink = buildUpiLink({ upiId: payUpiId, payeeName: payee, amount: trip.pending_amount, note: trip.party_name });
   if (payLink) row("UPI Intent / Deep Link", payLink);
   rule();
-  add("SCAN & PAY", { bold: true, size: 12 });
+  add("SCAN & PAY", { bold: true, size: 12, imageWith: true, imageX: 40, imageY: 445 });
   add("Party ko QR / UPI scanner se payment karwalein. Scanned payment milte hi trip auto Paid ho jata hai.", { size: 10 });
 
   add("SUMMARY", { bold: true, size: 12 });
@@ -129,27 +140,36 @@ function biltyLines(trip) {
   return lines;
 }
 
-function buildPdf(lines) {
-  const parts = ["BT", "50 800 Td"];
+function buildPdf(lines, image) {
+  const contentParts = ["BT"];
   let first = true;
+  let y = 800;
   for (const line of lines) {
     const size = line.size || 11;
     const gap = first ? 0 : size + 6;
-    parts.push(`${line.bold ? "/F2" : "/F1"} ${size} Tf`);
-    parts.push(`0 -${gap} Td`);
-    parts.push(`(${PDF_HELPER.escape(PDF_HELPER.ascii(line.text))}) Tj`);
+    if (line.imageWith) {
+      contentParts.push("q");
+      contentParts.push(`220 0 0 220 ${line.imageX} ${line.imageY} cm`);
+      contentParts.push("/Im0 Do");
+      contentParts.push("Q");
+    }
+    contentParts.push(`${line.bold ? "/F2" : "/F1"} ${size} Tf`);
+    contentParts.push(`1 0 0 1 50 ${y} Tm`);
+    contentParts.push(`(${PDF_HELPER.escape(PDF_HELPER.ascii(line.text))}) Tj`);
     first = false;
+    y -= gap;
   }
-  parts.push("ET");
-  const content = parts.join("\n");
+  contentParts.push("ET");
+  const content = contentParts.join("\n");
 
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R /F2 6 0 R >> >> /Contents 4 0 R >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R /F2 6 0 R >> /XObject << /Im0 7 0 R >> >> /Contents 4 0 R >>",
     `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>",
+    `<< /Type /XObject /Subtype /Image /Width ${image.width} /Height ${image.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${image.data.length} >>\nstream\n${image.data}\nendstream`,
   ];
 
   let pdf = "%PDF-1.4\n";
@@ -167,7 +187,8 @@ function buildPdf(lines) {
 
 export async function downloadBilty(tripId, partyName) {
   const trip = request("GET", `/accounts/trip/${tripId}`);
-  const pdf = buildPdf(biltyLines(trip));
+  const image = await loadQrImage();
+  const pdf = buildPdf(biltyLines(trip), image);
   const blob = new Blob([pdf], { type: "application/pdf" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
