@@ -151,6 +151,7 @@ function buildPdf(lines, image) {
       contentParts.push("Q");
     }
     contentParts.push(`${line.bold ? "/F2" : "/F1"} ${size} Tf`);
+    contentParts.push(first ? "0.40 0.26 0.12 rg" : line.bold ? "0.85 0.25 0.18 rg" : "0 g");
     contentParts.push(`1 0 0 1 50 ${y} Tm`);
     contentParts.push(`(${PDF_HELPER.escape(PDF_HELPER.ascii(line.text))}) Tj`);
     first = false;
