@@ -76,11 +76,10 @@ function biltyLines(trip, image) {
   const row = (label, value) => add(`${label} : ${value ?? "-"}`, { size: 11 });
 
   add("RAM DARBAR TRANSPORT", { size: 18, bold: true });
-  add("Goods Consignment Note / Bilty", { size: 11 });
-  add("==================================================", { size: 8, mono: true, bold: true });
-  rule();
   row("Bilty No", trip._id ? String(trip._id).slice(-8).toUpperCase() : "-");
   row("Date", trip.date || "-");
+  add("Goods Consignment Note / Bilty", { size: 11 });
+  add("==================================================", { size: 8, mono: true, bold: true });
   rule();
   add("CONSIGNOR / PARTY DETAILS", { bold: true, size: 12 });
   row("Party", trip.party_name || "-");
