@@ -69,7 +69,7 @@ async function loadQrImage() {
   return { width: img.naturalWidth, height: img.naturalHeight, data: bytes };
 }
 
-function biltyLines(trip, image) {
+function biltyLines(trip) {
   const lines = [];
   const add = (text, opts = {}) => lines.push({ text, ...opts });
   const rule = () => add("------------------------------------------------------------", { size: 9 });
@@ -183,22 +183,49 @@ function buildPdf(lines, image) {
 
 export async function downloadBilty(tripId, partyName) {
   const trip = request("GET", `/accounts/trip/${tripId}`);
-  let image = null;
+  const pdf = buildPdf(biltyLines(trip));
+  const fileName = `bilty-${(partyName || trip.party_name || "trip").replace(/\\s+/g, "-").toLowerCase()}.pdf`;
+
+  // Convert PDF string (each char = 1 byte) to Uint8Array so binary bytes survive.
+  const bytes = new Uint8Array(pdf.length);
+  for (let i = 0; i < pdf.length; i += 1) bytes[i] = pdf.charCodeAt(i) & 0xff;
+  const blob = new Blob([bytes], { type: "application/pdf" });
+  // 1) Mobile: use Web Share API with file (works in Capacitor WebView / Chrome Android).
   try {
-    image = await loadQrImage();
-  } catch {
-    image = null;
+    if (typeof navigator !== "undefined" && navigator.share && navigator.canShare) {
+      const file = new File([blob], fileName, { type: "application/pdf" });
+      if (navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: fileName });
+        return;
+      }
+    }
+  } catch (e) {
+    // fall through to fallbacks
   }
-  const pdf = buildPdf(biltyLines(trip, image), image);
-  const blob = new Blob([pdf], { type: "application/pdf" });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
-  link.href = url;
-  link.download = `bilty-${(partyName || trip.party_name || "trip").replace(/\s+/g, "-").toLowerCase()}.pdf`;
-  document.body.appendChild(link);
-  link.click();
-  link.remove();
-  URL.revokeObjectURL(url);
+
+  // 2) Desktop browser: anchor download.
+  try {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = fileName;
+    link.rel = "noopener";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 2000);
+    return;
+  } catch (e) {
+    // fall through
+  }
+
+  // 3) Last resort: open in a new tab so user can view/save manually.
+  try {
+    const url = URL.createObjectURL(blob);
+    window.open(url, "_blank");
+  } catch (e) {
+    // ignore
+  }
 }
 
 // --- Owner report PDF (multi-page) ---------------------------------------
