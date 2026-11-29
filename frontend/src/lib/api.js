@@ -143,7 +143,7 @@ function buildPdf(lines, image) {
   for (const line of lines) {
     const size = line.size || 11;
     const gap = first ? 0 : size + 6;
-    if (line.imageWith) {
+    if (line.imageWith && image) {
       contentParts.push("q");
       contentParts.push(`220 0 0 220 ${line.imageX} ${line.imageY} cm`);
       contentParts.push("/Im0 Do");
@@ -159,15 +159,21 @@ function buildPdf(lines, image) {
   contentParts.push("ET");
   const content = contentParts.join("\n");
 
+  const pageResources = image
+    ? "<< /Font << /F1 5 0 R /F2 6 0 R >> /XObject << /Im0 7 0 R >> >>"
+    : "<< /Font << /F1 5 0 R /F2 6 0 R >> >>";
+
   const objects = [
     "<< /Type /Catalog /Pages 2 0 R >>",
     "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 5 0 R /F2 6 0 R >> /XObject << /Im0 7 0 R >> >> /Contents 4 0 R >>",
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources ${pageResources} /Contents 4 0 R >>`,
     `<< /Length ${content.length} >>\nstream\n${content}\nendstream`,
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>",
     "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>",
-    `<< /Type /XObject /Subtype /Image /Width ${image.width} /Height ${image.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${image.data.length} >>\nstream\n${image.data}\nendstream`,
   ];
+  if (image) {
+    objects.push(`<< /Type /XObject /Subtype /Image /Width ${image.width} /Height ${image.height} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${image.data.length} >>\nstream\n${image.data}\nendstream`);
+  }
 
   let pdf = "%PDF-1.4\n";
   const offsets = [];
