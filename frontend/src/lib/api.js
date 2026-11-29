@@ -70,6 +70,7 @@ async function loadQrImage() {
 }
 
 function biltyLines(trip) {
+  trip = trip || {};
   const lines = [];
   const add = (text, opts = {}) => lines.push({ text, ...opts });
   const rule = () => add("------------------------------------------------------------", { size: 9 });
@@ -182,49 +183,87 @@ function buildPdf(lines, image) {
 }
 
 export async function downloadBilty(tripId, partyName) {
-  const trip = request("GET", `/accounts/trip/${tripId}`);
-  const pdf = buildPdf(biltyLines(trip));
-  const fileName = `bilty-${(partyName || trip.party_name || "trip").replace(/\\s+/g, "-").toLowerCase()}.pdf`;
-
-  // Convert PDF string (each char = 1 byte) to Uint8Array so binary bytes survive.
-  const bytes = new Uint8Array(pdf.length);
-  for (let i = 0; i < pdf.length; i += 1) bytes[i] = pdf.charCodeAt(i) & 0xff;
-  const blob = new Blob([bytes], { type: "application/pdf" });
-  // 1) Mobile: use Web Share API with file (works in Capacitor WebView / Chrome Android).
   try {
-    if (typeof navigator !== "undefined" && navigator.share && navigator.canShare) {
-      const file = new File([blob], fileName, { type: "application/pdf" });
-      if (navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], title: fileName });
-        return;
+    const trip = request("GET", `/accounts/trip/${tripId}`);
+    if (!trip || typeof trip !== "object") throw new Error("Trip not found");
+    const pdf = buildPdf(biltyLines(trip));
+    const fileName = `bilty-${String(partyName || (trip && trip.party_name) || "trip").replace(/\s+/g, "-").toLowerCase()}.pdf`;
+
+    // Convert PDF string (each char = 1 byte) to Uint8Array so binary bytes survive.
+    const bytes = new Uint8Array(pdf.length);
+    for (let i = 0; i < pdf.length; i += 1) bytes[i] = pdf.charCodeAt(i) & 0xff;
+    const blob = new Blob([bytes], { type: "application/pdf" });
+
+    // Base64 data URL — most universally supported (works in all WebViews).
+    let dataUrl = "";
+    try {
+      let binary = "";
+      const chunk = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunk) {
+        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
       }
+      dataUrl = "data:application/pdf;base64," + btoa(binary);
+    } catch (e) {
+      console.error("base64 encode failed", e);
     }
-  } catch (e) {
-    // fall through to fallbacks
-  }
 
-  // 2) Desktop browser: anchor download.
-  try {
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = fileName;
-    link.rel = "noopener";
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
-    return;
-  } catch (e) {
-    // fall through
-  }
+    // 1) Mobile: try Web Share API with file.
+    try {
+      if (dataUrl && typeof navigator !== "undefined" && typeof navigator.share === "function") {
+        // Try sharing as file if supported
+        if (typeof navigator.canShare === "function" && typeof File !== "undefined") {
+          try {
+            const file = new File([blob], fileName, { type: "application/pdf" });
+            if (navigator.canShare({ files: [file] })) {
+              await navigator.share({ files: [file], title: fileName });
+              return;
+            }
+          } catch (e) {
+            console.error("file share failed", e);
+          }
+        }
+        // Fallback: share the data URL as text (some WebViews support this)
+        try {
+          await navigator.share({ title: fileName, text: fileName, url: dataUrl });
+          return;
+        } catch (e) {
+          console.error("url share failed", e);
+        }
+      }
+    } catch (e) {
+      console.error("share block failed", e);
+    }
 
-  // 3) Last resort: open in a new tab so user can view/save manually.
-  try {
-    const url = URL.createObjectURL(blob);
-    window.open(url, "_blank");
-  } catch (e) {
-    // ignore
+    // 2) Anchor download with data URL (more compatible than blob URL on mobile).
+    try {
+      const link = document.createElement("a");
+      link.href = dataUrl || URL.createObjectURL(blob);
+      link.download = fileName;
+      link.rel = "noopener";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      return;
+    } catch (e) {
+      console.error("anchor download failed", e);
+    }
+
+    // 3) Last resort: open in a new tab.
+    try {
+      if (dataUrl) {
+        window.open(dataUrl, "_blank");
+      } else {
+        const url = URL.createObjectURL(blob);
+        window.open(url, "_blank");
+      }
+    } catch (e) {
+      console.error("window.open failed", e);
+      alert("PDF generate hua but download nahi ho paya. Error: " + (e && e.message ? e.message : String(e)));
+    }
+  } catch (err) {
+    console.error("downloadBilty error:", err);
+    alert("PDF download error: " + (err && err.message ? err.message : String(err)));
+    throw err;
   }
 }
 
