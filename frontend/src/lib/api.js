@@ -95,7 +95,7 @@ function biltyLines(trip) {
     }
     row("Kharcha total", money(trip.expense_total));
     if (driverPay > 0) row("Driver payment", money(driverPay));
-    row("Total kharcha", money(Number(trip.expense_total || 0) + driverPay));
+    row("Total kharcha", money(trip.total_cost ?? Number(trip.expense_total || 0) + driverPay));
     rule();
   }
 

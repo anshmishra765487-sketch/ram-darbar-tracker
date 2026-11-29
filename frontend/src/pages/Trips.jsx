@@ -332,7 +332,10 @@ export default function Trips() {
                     <p className="text-ink-500">{driverMap[trip.driver_id]?.name || "-"}</p>
                   </Td>
                   <Td align="right" className="whitespace-nowrap font-mono text-amber-600">
-                    {rupees(trip.expense_total)}
+                    {rupees(trip.total_cost ?? trip.expense_total)}
+                    {Number(trip.purchase_total || 0) > 0 ? (
+                      <p className="text-[10px] font-normal text-ink-400">Maal {rupees(trip.purchase_total)}</p>
+                    ) : null}
                   </Td>
                   <Td align="right" className="whitespace-nowrap font-mono text-emerald-600">
                     {rupees(trip.received_total)}

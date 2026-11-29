@@ -29,7 +29,7 @@ export default function Reports() {
     if (!rows.length) return "";
     const header = ["Date", "Party", "Route", "Truck", "Driver", "Status", "Sale", "Expenses", "Received", "Pending", "Profit/Loss"];
     const lines = rows.map((row) =>
-      [row.date, row.party_name, row.route, row.truck_no, row.driver_name, row.status, row.sale_amount ?? row.freight_amount, row.expense_total, row.received_total, row.pending_amount, row.profit].join(","),
+      [row.date, row.party_name, row.route, row.truck_no, row.driver_name, row.status, row.sale_amount ?? row.freight_amount, row.total_cost ?? row.expense_total, row.received_total, row.pending_amount, row.profit].join(","),
     );
     return [header.join(","), ...lines].join("\n");
   }, [rows]);
@@ -141,7 +141,10 @@ export default function Reports() {
                     {rupees(row.sale_amount ?? row.freight_amount)}
                   </Td>
                   <Td align="right" className="whitespace-nowrap font-mono text-amber-600">
-                    {rupees(row.expense_total)}
+                    {rupees(row.total_cost ?? row.expense_total)}
+                    {Number(row.purchase_amount || 0) > 0 ? (
+                      <p className="text-[10px] font-normal text-ink-400">Maal {rupees(row.purchase_amount)}</p>
+                    ) : null}
                   </Td>
                   <Td align="right" className="whitespace-nowrap font-mono text-emerald-600">
                     {rupees(row.received_total)}

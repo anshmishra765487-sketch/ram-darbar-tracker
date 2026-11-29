@@ -51,8 +51,8 @@ export default function TripLedger({ tripId, open, onClose }) {
   const margin = income ? (profit / income) * 100 : 0;
   const extra = Number(data?.extra_expense_total || 0);
   const driverPay = Number(data?.driver_pay_total || 0);
-  const tradeExpense = Number(data?.trade_expense || 0);
   const tradeProfit = Number(data?.trade_profit || 0);
+  const totalCost = Number(data?.total_cost || 0) || expenseTotal + purchase + extra + driverPay;
   const showTrade = purchase > 0 || sale > 0 || extra > 0 || driverPay > 0;
   const payments = data?.payments || [];
   const expenses = data?.expenses || [];
@@ -175,7 +175,7 @@ export default function TripLedger({ tripId, open, onClose }) {
               <p className="flex items-center gap-1 text-[11px] text-ink-400">
                 <Receipt size={13} /> {t("acc_expense_total_of")}
               </p>
-              <p className="font-mono text-lg font-extrabold text-rose-400">{rupees(tradeExpense)}</p>
+              <p className="font-mono text-lg font-extrabold text-rose-400">{rupees(totalCost)}</p>
             </div>
             <div>
               <p className="flex items-center gap-1 text-[11px] text-ink-400">
@@ -191,14 +191,14 @@ export default function TripLedger({ tripId, open, onClose }) {
             </div>
             <div>
               <p className="flex items-center gap-1 text-[11px] text-ink-400">
-                <Coins size={13} /> {showTrade ? "Trading profit" : t("ledger_profit")}
+                <Coins size={13} /> {t("ledger_profit")}
               </p>
               <p
                 className={`font-mono text-lg font-extrabold ${
-                  (showTrade ? tradeProfit : profit) >= 0 ? "text-emerald-400" : "text-rose-400"
+                  profit >= 0 ? "text-emerald-400" : "text-rose-400"
                 }`}
               >
-                {rupees(showTrade ? tradeProfit : profit)}
+                {rupees(profit)}
               </p>
             </div>
           </div>

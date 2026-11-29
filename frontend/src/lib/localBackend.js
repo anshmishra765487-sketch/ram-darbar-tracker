@@ -423,10 +423,13 @@ function addTripFinancials(trips, expenses, payments) {
     const extra = Number(trip.extra_expense || 0);
     const driverPay = Number(trip.driver_pay || 0);
     const income = freight > 0 ? freight : sale;
+    // Maal kharida + extra kharcha + driver payment bhi total cost me jod do,
+    // warna profit me se purchase minus nahi hota tha.
+    const totalCost = tripExpense + purchase + extra + driverPay;
     trip.expense_total = round2(tripExpense);
     trip.received_total = round2(received);
     trip.pending_amount = round2(income - received);
-    trip.profit = round2(income - tripExpense);
+    trip.profit = round2(income - totalCost);
     trip.is_loss = trip.profit < 0;
     trip.load_tons = round3(loadTons);
     trip.rate_per_ton = loadTons > 0 ? round2(income / loadTons) : 0;
@@ -436,6 +439,7 @@ function addTripFinancials(trips, expenses, payments) {
     trip.sale_total = round2(sale);
     trip.extra_expense_total = round2(extra);
     trip.driver_pay_total = round2(driverPay);
+    trip.total_cost = round2(totalCost);
     trip.trade_expense = round2(tripExpense + extra);
     trip.trade_profit = round2(sale - purchase - extra - tripExpense - driverPay);
     trip.is_trade_loss = trip.trade_profit < 0;
@@ -1084,6 +1088,10 @@ function dashboard() {
 
   const totalRevenue = active.reduce((s, t) => s + (Number(t.freight_amount || 0) || Number(t.sale_total || 0)), 0);
   const totalExpenses = expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
+  const totalPurchase = active.reduce((s, t) => s + Number(t.purchase_total || 0), 0);
+  const totalExtra = active.reduce((s, t) => s + Number(t.extra_expense_total || 0), 0);
+  const totalDriverPay = active.reduce((s, t) => s + Number(t.driver_pay_total || 0), 0);
+  const totalCosts = totalExpenses + totalPurchase + totalExtra + totalDriverPay;
   const totalReceived = active.reduce((s, t) => s + Number(t.received_total || 0), 0);
   const totalPending = active.reduce((s, t) => s + Math.max(Number(t.pending_amount || 0), 0), 0);
   const totalLoadTons = active.reduce((s, t) => s + Number(t.load_tons || 0), 0);
@@ -1098,17 +1106,31 @@ function dashboard() {
   for (const expense of expenses) {
     expenseByCategory[expense.category || "Other"] = (expenseByCategory[expense.category || "Other"] || 0) + Number(expense.amount || 0);
   }
+  if (totalPurchase > 0) expenseByCategory["Maal kharida"] = (expenseByCategory["Maal kharida"] || 0) + totalPurchase;
+  if (totalExtra > 0) expenseByCategory["Extra kharcha"] = (expenseByCategory["Extra kharcha"] || 0) + totalExtra;
+  if (totalDriverPay > 0) expenseByCategory["Driver payment"] = (expenseByCategory["Driver payment"] || 0) + totalDriverPay;
 
   const months = lastSixMonths();
   const revenueByMonth = {};
+  const tradeCostByMonth = {};
   for (const trip of active) {
     const key = String(trip.date || "").slice(0, 7);
-    if (months.includes(key)) revenueByMonth[key] = (revenueByMonth[key] || 0) + (Number(trip.freight_amount || 0) || Number(trip.sale_total || 0));
+    if (months.includes(key)) {
+      revenueByMonth[key] = (revenueByMonth[key] || 0) + (Number(trip.freight_amount || 0) || Number(trip.sale_total || 0));
+      tradeCostByMonth[key] =
+        (tradeCostByMonth[key] || 0) +
+        Number(trip.purchase_total || 0) +
+        Number(trip.extra_expense_total || 0) +
+        Number(trip.driver_pay_total || 0);
+    }
   }
   const expensesByMonth = {};
   for (const expense of expenses) {
     const key = String(expense.date || "").slice(0, 7);
     if (months.includes(key)) expensesByMonth[key] = (expensesByMonth[key] || 0) + Number(expense.amount || 0);
+  }
+  for (const key of months) {
+    if (tradeCostByMonth[key]) expensesByMonth[key] = (expensesByMonth[key] || 0) + tradeCostByMonth[key];
   }
   const monthly = months.map((key) => ({
     month: key,
@@ -1123,10 +1145,13 @@ function dashboard() {
     kpi: {
       total_trips: active.length,
       total_revenue: round2(totalRevenue),
-      total_expenses: round2(totalExpenses),
+      total_expenses: round2(totalCosts),
+      total_purchase: round2(totalPurchase),
+      total_extra_expense: round2(totalExtra),
+      total_driver_pay: round2(totalDriverPay),
       total_received: round2(totalReceived),
       total_pending: round2(totalPending),
-      net_profit: round2(totalRevenue - totalExpenses),
+      net_profit: round2(totalRevenue - totalCosts),
       total_load_tons: round3(totalLoadTons),
       avg_rate_per_ton: totalLoadTons > 0 ? round2(totalRevenue / totalLoadTons) : 0,
       loss_trip_count: lossTrips.length,
@@ -1159,6 +1184,7 @@ function dashboard() {
       load_tons: t.load_tons || 0,
       freight_amount: t.freight_amount || 0,
       expense_total: t.expense_total || 0,
+      total_cost: t.total_cost || 0,
       loss: Math.abs(Number(t.profit || 0)),
       date: String(t.date || ""),
       status: t.status || "",
@@ -1195,6 +1221,10 @@ function reportsTrips() {
       freight_amount: trip.freight_amount || trip.sale_amount || 0,
       sale_amount: trip.sale_amount || 0,
       expense_total: trip.expense_total || 0,
+      purchase_amount: trip.purchase_total || 0,
+      extra_expense_total: trip.extra_expense_total || 0,
+      driver_pay_total: trip.driver_pay_total || 0,
+      total_cost: trip.total_cost || trip.expense_total || 0,
       received_total: trip.received_total || 0,
       pending_amount: trip.pending_amount || 0,
       profit: trip.profit || 0,
@@ -1207,7 +1237,7 @@ function reportsTrips() {
     trips: rows.length,
     cancelled,
     freight: round2(freightSum),
-    expenses: round2(rows.reduce((s, r) => s + Number(r.expense_total), 0)),
+    expenses: round2(rows.reduce((s, r) => s + Number(r.total_cost), 0)),
     received: round2(rows.reduce((s, r) => s + Number(r.received_total), 0)),
     pending: round2(rows.reduce((s, r) => s + Math.max(Number(r.pending_amount), 0), 0)),
     profit: round2(rows.reduce((s, r) => s + Number(r.profit), 0)),
@@ -1248,7 +1278,7 @@ function partyLedger() {
     const row = rows[party];
     row.trips += 1;
     row.freight += Number(trip.freight_amount || 0) || Number(trip.sale_total || 0);
-    row.expenses += Number(trip.expense_total || 0);
+    row.expenses += Number(trip.total_cost || trip.expense_total || 0);
     row.received += Number(trip.received_total || 0);
     row.pending += Math.max(Number(trip.pending_amount || 0), 0);
     row.profit += Number(trip.profit || 0);
@@ -1330,10 +1360,10 @@ function truckWise() {
   const rows = trucks.map((truck) => {
     const truckTrips = trips.filter((t) => t.truck_id === truck._id && t.status !== "Cancelled");
     const freight = truckTrips.reduce((s, t) => s + (Number(t.freight_amount || 0) || Number(t.sale_total || 0)), 0);
-    const expenses = truckTrips.reduce((s, t) => s + Number(t.expense_total || 0), 0);
+    const expenses = truckTrips.reduce((s, t) => s + Number(t.total_cost || t.expense_total || 0), 0);
     const received = truckTrips.reduce((s, t) => s + Number(t.received_total || 0), 0);
     const pending = truckTrips.reduce((s, t) => s + Math.max(Number(t.pending_amount || 0), 0), 0);
-    const profit = freight - expenses;
+    const profit = truckTrips.reduce((s, t) => s + Number(t.profit || 0), 0);
     return {
       _id: truck._id,
       registration_no: truck.registration_no || "",
@@ -1411,6 +1441,12 @@ function profitLoss() {
     const category = expense.category || "Other";
     expenseByCategory[category] = (expenseByCategory[category] || 0) + Number(expense.amount || 0);
   }
+  const purchaseTotal = active.reduce((s, t) => s + Number(t.purchase_total || 0), 0);
+  const extraTotal = active.reduce((s, t) => s + Number(t.extra_expense_total || 0), 0);
+  const driverPayTotal = active.reduce((s, t) => s + Number(t.driver_pay_total || 0), 0);
+  if (purchaseTotal > 0) expenseByCategory["Maal kharida"] = (expenseByCategory["Maal kharida"] || 0) + purchaseTotal;
+  if (extraTotal > 0) expenseByCategory["Extra kharcha"] = (expenseByCategory["Extra kharcha"] || 0) + extraTotal;
+  if (driverPayTotal > 0) expenseByCategory["Driver payment"] = (expenseByCategory["Driver payment"] || 0) + driverPayTotal;
 
   const received = active.reduce((s, t) => s + Number(t.received_total || 0), 0);
   const billed = active.reduce((s, t) => s + (Number(t.freight_amount || 0) || Number(t.sale_total || 0)), 0);
@@ -1426,6 +1462,9 @@ function profitLoss() {
       pending: round2(billed - received),
       total_expenses: round2(totalExpenses),
       cash_expenses: round2(cashExpenses),
+      purchase_total: round2(purchaseTotal),
+      extra_expense_total: round2(extraTotal),
+      driver_pay_total: round2(driverPayTotal),
       driver_advance: round2(expenseByCategory["Driver Advance"] || 0),
       net_profit: round2(billed - totalExpenses),
       margin_percent: billed ? round2(((billed - totalExpenses) / billed) * 100) : 0,

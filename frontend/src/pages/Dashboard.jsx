@@ -262,7 +262,7 @@ export default function Dashboard() {
                       {rupees(trip.sale_total ?? trip.freight_amount)}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 font-mono text-amber-600">
-                      {rupees(trip.expense_total)}
+                      {rupees(trip.total_cost ?? trip.expense_total)}
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 font-mono font-bold text-rose-700">
                       -{rupees(trip.loss)}
