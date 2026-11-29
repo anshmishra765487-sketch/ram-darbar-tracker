@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { PencilSimple, Plus, Trash, Wallet } from "@phosphor-icons/react";
+import { PencilSimple, Plus, QrCode, Trash, Wallet } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { api, errorMessage } from "../lib/api";
+import { getPaymentConfig } from "../lib/paymentConfig";
 import { PAYMENT_MODES, prettyDate, rupees, todayISO } from "../lib/utils";
+import UpiPayBox from "../components/UpiPayBox";
 import { Button, IconButton } from "../components/ui/button";
 import { Card } from "../components/ui/card";
 import { Field, Input, Select, Textarea } from "../components/ui/input";
@@ -25,6 +27,10 @@ export default function Payments() {
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [modeFilter, setModeFilter] = useState(ALL);
+  const [payOpen, setPayOpen] = useState(false);
+  const [payAmount, setPayAmount] = useState("");
+
+  const paymentCfg = getPaymentConfig();
 
   const load = useCallback(async () => {
     try {
@@ -94,15 +100,20 @@ export default function Payments() {
         title={t("payments_title")}
         subtitle={t("payments_sub")}
         actions={
-          <Button
-            onClick={() => {
-              setForm({ ...EMPTY, date: todayISO() });
-              setEditing(null);
-              setOpen(true);
-            }}
-          >
-            <Plus size={17} weight="bold" /> {t("payments_new")}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => { setPayAmount(""); setPayOpen(true); }}>
+              <QrCode size={17} weight="bold" /> UPI / QR
+            </Button>
+            <Button
+              onClick={() => {
+                setForm({ ...EMPTY, date: todayISO() });
+                setEditing(null);
+                setOpen(true);
+              }}
+            >
+              <Plus size={17} weight="bold" /> {t("payments_new")}
+            </Button>
+          </div>
         }
       />
 
@@ -279,6 +290,38 @@ export default function Payments() {
           <Field label={t("f_notes")} className="sm:col-span-2">
             <Textarea value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
           </Field>
+        </div>
+      </Modal>
+
+      <Modal
+        open={payOpen}
+        title="UPI payment collect"
+        subtitle="UPI ID / QR se party se payment lena"
+        onClose={() => setPayOpen(false)}
+        footer={
+          <Button variant="outline" onClick={() => setPayOpen(false)}>
+            {t("common_cancel")}
+          </Button>
+        }
+      >
+        <div className="grid gap-3">
+          <Field label="Amount (₹)">
+            <Input
+              type="number"
+              min="0"
+              step="0.01"
+              value={payAmount}
+              onChange={(e) => setPayAmount(e.target.value)}
+              placeholder="15000"
+            />
+          </Field>
+          <UpiPayBox
+            upiId={paymentCfg.upiId}
+            payeeName={paymentCfg.payeeName}
+            qrImage={paymentCfg.qrImage}
+            amount={Number(payAmount || 0)}
+            note={`Payment via UPI - Ram Darbar Transport`}
+          />
         </div>
       </Modal>
     </div>

@@ -8,6 +8,7 @@ import {
   FileText,
   Key,
   Plus,
+  QrCode,
   Receipt,
   ShieldCheck,
   Trash,
@@ -21,6 +22,7 @@ import { toast } from "sonner";
 import { api, errorMessage, downloadOwnerReport } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { getOtpConfig, saveOtpConfig, emailConfigured, smsConfigured } from "../lib/otpConfig";
+import { getPaymentConfig, savePaymentConfig, paymentQrSrc } from "../lib/paymentConfig";
 import { useI18n } from "../lib/i18n";
 import { PageHeader, Spinner, StatCard } from "../components/PageHeader";
 import { Card, CardBody, CardHeader } from "../components/ui/card";
@@ -36,6 +38,7 @@ const TABS = [
   { id: "report", label: "PDF report", icon: FileText },
   { id: "backup", label: "Backup & data", icon: Database },
   { id: "settings", label: "OTP settings", icon: Key },
+  { id: "payment", label: "Payment / UPI", icon: QrCode },
 ];
 
 const ROLE_TONE = {
@@ -84,8 +87,10 @@ export default function Admin() {
   const [passwordUser, setPasswordUser] = useState(null);
   const [form, setForm] = useState({ name: "", phone: "", password: "", role: "staff" });
   const [otpCfg, setOtpCfg] = useState(() => getOtpConfig());
+  const [payCfg, setPayCfg] = useState(() => getPaymentConfig());
   const [newPassword, setNewPassword] = useState("");
   const fileRef = useRef(null);
+  const qrFileRef = useRef(null);
 
   const [from, setFrom] = useState(monthStartISO);
   const [to, setTo] = useState(todayISO);
@@ -128,6 +133,10 @@ export default function Admin() {
   useEffect(() => {
     if (tab === "staff" || tab === "report") loadReport();
   }, [tab, loadReport]);
+
+  useEffect(() => {
+    if (tab === "payment") setPayCfg(getPaymentConfig());
+  }, [tab]);
 
   const counts = stats?.counts || {};
 
@@ -271,6 +280,26 @@ export default function Admin() {
   const saveOtpSettings = () => {
     saveOtpConfig(otpCfg);
     toast.success("OTP settings saved on this device");
+  };
+
+  const savePaymentSettings = () => {
+    savePaymentConfig(payCfg);
+    toast.success("Payment / UPI settings saved on this device");
+  };
+
+  const onQrFileChange = (event) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    if (file.size > 1.5 * 1024 * 1024) {
+      toast.error("QR image 1.5MB se choti honi chahiye");
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      setPayCfg({ ...payCfg, qrImage: String(reader.result || "") });
+    };
+    reader.readAsDataURL(file);
+    event.target.value = "";
   };
 
   if (!isOwner) {
@@ -646,6 +675,48 @@ export default function Admin() {
               <Button variant="danger" onClick={clearData}>
                 <Trash size={16} /> Clear data
               </Button>
+            </CardBody>
+          </Card>
+        </div>
+      ) : null}
+
+      {tab === "payment" ? (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <Card>
+            <CardHeader title="UPI ID" subtitle="Party ko is UPI ID par payment karwate hain" icon={QrCode} />
+            <CardBody className="space-y-3">
+              <Field label="UPI ID (VPA)">
+                <Input value={payCfg.upiId} autoComplete="off" onChange={(event) => setPayCfg({ ...payCfg, upiId: event.target.value })} />
+              </Field>
+              <Field label="Payee name">
+                <Input value={payCfg.payeeName} autoComplete="off" onChange={(event) => setPayCfg({ ...payCfg, payeeName: event.target.value })} />
+              </Field>
+              <p className="text-xs text-ink-500">
+                Deep link: <code className="font-mono">upi://pay?pa=...&am=...</code>
+              </p>
+              <Button onClick={savePaymentSettings}>
+                <QrCode size={16} /> Save payment settings
+              </Button>
+            </CardBody>
+          </Card>
+
+          <Card>
+            <CardHeader title="Scanner / QR image" subtitle="Jo QR party scan karegi — default Navi QR use hota hai" icon={QrCode} />
+            <CardBody className="space-y-3">
+              <div className="flex flex-col items-center gap-2">
+                <img src={payCfg.qrImage || paymentQrSrc(payCfg)} alt="UPI QR" className="h-48 w-48 rounded-xl bg-white p-2 ring-1 ring-ink-200" />
+                <p className="text-[11px] text-ink-400">Koi bhi UPI app se scan karke payment karwalein.</p>
+              </div>
+              <input ref={qrFileRef} type="file" accept="image/*" className="hidden" onChange={onQrFileChange} />
+              <Button variant="outline" onClick={() => qrFileRef.current?.click()}>
+                <UploadSimple size={16} /> Upload QR image
+              </Button>
+              {payCfg.qrImage ? (
+                <Button variant="ghost" onClick={() => setPayCfg({ ...payCfg, qrImage: "" })}>
+                  Remove custom QR
+                </Button>
+              ) : null}
+              <p className="text-[11px] text-ink-500">Custom QR upload karne ke baad wahi dikhata hai. Default me Navi QR dikhata hai.</p>
             </CardBody>
           </Card>
         </div>

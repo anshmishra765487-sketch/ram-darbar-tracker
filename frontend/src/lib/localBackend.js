@@ -2,6 +2,8 @@
 // Ye backend FastAPI ke endpoints ko JS me dobara likhta hai, isliye app
 // bina kisi server ke chalti hai (kisi bhi network par, GitHub Pages par bhi).
 
+import { buildUpiLink, getPaymentConfig } from "./paymentConfig.js";
+
 // Users ki list (registry) sabke liye ek hi rehti hai - sirf login karne ke liye.
 // Business data (trips/expenses/payments...) har user ka apna alag bucket me rehta hai.
 const DB_KEY = "rdt_offline_db_v1";
@@ -999,6 +1001,10 @@ function paymentRequest(tripId) {
   if (!trip) throw httpError(404, "Trip not found");
   const pending = round2(Math.max(Number(trip.pending_amount || 0), 0));
   const note = `${trip.party_name || ""} ${trip.from_location || ""} to ${trip.to_location || ""}`.replace(/\s+/g, " ").trim().slice(0, 50);
+  const cfg = getPaymentConfig();
+  const vpa = cfg.upiId;
+  const payeeName = cfg.payeeName;
+  const upiLink = buildUpiLink({ upiId: vpa, payeeName, amount: pending, note });
   return {
     trip_id: tripId,
     party_name: trip.party_name || "",
@@ -1006,12 +1012,13 @@ function paymentRequest(tripId) {
     received_total: trip.received_total || 0,
     pending_amount: pending,
     currency: "INR",
-    payee_name: "Ram Darbar Transport",
-    vpa: "",
+    payee_name: payeeName,
+    vpa,
     note,
-    upi_link: "",
-    qr_payload: "",
-    gateway_configured: false,
+    upi_link: upiLink,
+    qr_payload: upiLink,
+    qr_image: cfg.qrImage || "",
+    gateway_configured: Boolean(vpa),
     status: trip.status || "",
     message: pending > 0 ? `Payment of Rs ${pending.toFixed(2)} pending - ${note}` : "This trip is fully paid",
   };

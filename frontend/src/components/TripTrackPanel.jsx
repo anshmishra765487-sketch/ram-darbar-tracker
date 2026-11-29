@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowClockwise, Crosshair, MapPin, QrCode } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { api, errorMessage } from "../lib/api";
+import { getPaymentConfig } from "../lib/paymentConfig";
 import { rupees, PAYMENT_MODES } from "../lib/utils";
+import UpiPayBox from "./UpiPayBox";
 import { Button } from "./ui/button";
 import { Card, CardBody, CardHeader } from "./ui/card";
 import { Field, Input, Select } from "./ui/input";
@@ -38,7 +40,7 @@ function TrackMap({ points }) {
         <MapPin size={26} className="text-ink-400" />
         <p className="text-xs font-semibold text-ink-600">No GPS point yet</p>
         <p className="text-[11px] text-ink-400">
-          Tap &quot;Share my location&quotu00a0below to start tracking this trip.
+          Tap &quot;Share my location&quot; below to start tracking this trip.
         </p>
       </div>
     );
@@ -74,6 +76,7 @@ export default function TripTrackPanel({ trip, open, onClose }) {
 
   const tripId = trip?._id;
   const pending = Math.max(Number(trip?.pending_amount || 0), 0);
+  const paymentCfg = getPaymentConfig();
 
   const load = useCallback(async () => {
     if (!tripId) return;
@@ -204,8 +207,8 @@ export default function TripTrackPanel({ trip, open, onClose }) {
         <Card>
           <CardHeader
             icon={QrCode}
-            title="UPI payment request"
-            subtitle="Party ko QR bhejein, ya scanner se payment confirm karein"
+            title="Payment collect"
+            subtitle="UPI ID se ya QR / scanner se payment lein"
           />
           <CardBody className="space-y-3">
             {pending <= 0 ? (
@@ -214,45 +217,16 @@ export default function TripTrackPanel({ trip, open, onClose }) {
               </div>
             ) : (
               <>
-                <div className="flex flex-col items-center gap-3 rounded-xl border border-ink-200 bg-white p-4 sm:flex-row">
-                  <div className="flex h-40 w-40 shrink-0 items-center justify-center rounded-xl bg-white p-2 ring-1 ring-ink-200">
-                    {request?.upi_link ? (
-                      <img
-                        src={`https://api.qrserver.com/v1/create-qr-code/?size=320x320&margin=4&data=${encodeURIComponent(request.upi_link)}`}
-                        alt="UPI QR code"
-                        className="h-full w-full object-contain"
-                      />
-                    ) : (
-                      <div className="text-center">
-                        <p className="text-[11px] font-bold text-ink-600">UPI VPA set nahi hai</p>
-                        <p className="text-[10px] text-ink-400">Backend me UPI_VPA add karein</p>
-                      </div>
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1 text-center sm:text-left">
-                    <p className="text-xs font-bold text-ink-800">{request?.payee_name}</p>
-                    {request?.vpa ? (
-                      <p className="font-mono text-sm font-bold text-brand-600">{request.vpa}</p>
-                    ) : null}
-                    <p className="mt-1 font-mono text-2xl font-bold text-ink-900">
-                      {rupees(request?.pending_amount || pending)}
-                    </p>
-                    <p className="mt-1 text-[11px] leading-relaxed text-ink-500">{request?.message}</p>
-                    {request?.upi_link ? (
-                      <a
-                        href={request.upi_link}
-                        className="mt-2 inline-flex items-center justify-center rounded-xl bg-brand-600 px-4 py-2 text-xs font-bold text-white"
-                      >
-                        Open UPI app
-                      </a>
-                    ) : null}
-                  </div>
-                </div>
+                <UpiPayBox
+                  upiId={request?.vpa || paymentCfg.upiId}
+                  payeeName={request?.payee_name || paymentCfg.payeeName}
+                  qrImage={request?.qr_image}
+                  amount={pending}
+                  note={request?.note}
+                />
 
                 <div className="rounded-xl border border-brand-100 bg-brand-50/60 p-3">
-                  <p className="mb-2 text-xs font-bold text-ink-700">
-                    Scanner se payment confirm karein
-                  </p>
+                  <p className="mb-2 text-xs font-bold text-ink-700">Payment record karein (amount + mode + reference)</p>
                   <div className="grid gap-2 sm:grid-cols-3">
                     <Field label="Amount received (₹)">
                       <Input
