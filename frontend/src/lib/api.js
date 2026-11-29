@@ -213,59 +213,70 @@ export async function downloadBilty(tripId, partyName) {
       console.error("base64 encode failed", e);
     }
 
+    const isMobile = typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+
     // 1) Mobile: try Web Share API with file.
-    try {
-      if (dataUrl && typeof navigator !== "undefined" && typeof navigator.share === "function") {
-        // Try sharing as file if supported
-        if (typeof navigator.canShare === "function" && typeof File !== "undefined") {
-          try {
-            const file = new File([blob], fileName, { type: "application/pdf" });
-            if (navigator.canShare({ files: [file] })) {
-              await navigator.share({ files: [file], title: fileName });
-              return;
+    if (isMobile) {
+      try {
+        if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+          // Try sharing as file if supported
+          if (typeof navigator.canShare === "function" && typeof File !== "undefined") {
+            try {
+              const file = new File([blob], fileName, { type: "application/pdf" });
+              if (navigator.canShare({ files: [file] })) {
+                await navigator.share({ files: [file], title: fileName });
+                return;
+              }
+            } catch (e) {
+              console.error("file share failed", e);
             }
+          }
+          // Fallback: share the data URL as text/url (some WebViews support this)
+          try {
+            await navigator.share({ title: fileName, text: fileName, url: dataUrl || undefined });
+            return;
           } catch (e) {
-            console.error("file share failed", e);
+            console.error("url share failed", e);
           }
         }
-        // Fallback: share the data URL as text (some WebViews support this)
-        try {
-          await navigator.share({ title: fileName, text: fileName, url: dataUrl });
-          return;
-        } catch (e) {
-          console.error("url share failed", e);
-        }
+      } catch (e) {
+        console.error("share block failed", e);
       }
-    } catch (e) {
-      console.error("share block failed", e);
     }
 
-    // 2) Anchor download with data URL (more compatible than blob URL on mobile).
-    try {
-      const link = document.createElement("a");
-      link.href = dataUrl || URL.createObjectURL(blob);
-      link.download = fileName;
-      link.rel = "noopener";
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      return;
-    } catch (e) {
-      console.error("anchor download failed", e);
+    // 2) Desktop browser: anchor download.
+    if (!isMobile) {
+      try {
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement("a");
+        link.href = url;
+        link.download = fileName;
+        link.rel = "noopener";
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 2000);
+        return;
+      } catch (e) {
+        console.error("anchor download failed", e);
+      }
     }
 
-    // 3) Last resort: open in a new tab.
+    // 3) Mobile or fallback: open PDF in new tab/viewer so user can save manually.
     try {
       if (dataUrl) {
         window.open(dataUrl, "_blank");
-      } else {
-        const url = URL.createObjectURL(blob);
-        window.open(url, "_blank");
+        return;
       }
+      const url = URL.createObjectURL(blob);
+      window.open(url, "_blank");
+      return;
     } catch (e) {
       console.error("window.open failed", e);
-      alert("PDF generate hua but download nahi ho paya. Error: " + (e && e.message ? e.message : String(e)));
     }
+
+    // 4) Last resort: alert the user.
+    alert("PDF generate hua but download nahi ho paya. Browser console check karein.");
   } catch (err) {
     console.error("downloadBilty error:", err);
     alert("PDF download error: " + (err && err.message ? err.message : String(err)));

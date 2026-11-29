@@ -216,59 +216,59 @@ export default function TripTrackPanel({ trip, open, onClose }) {
             subtitle="UPI ID se ya QR / scanner se payment lein"
           />
           <CardBody className="space-y-3">
-            {due <= 0 ? (
+            {due <= 0 && (
               <div className="rounded-xl bg-emerald-50 px-4 py-3 text-sm font-bold text-emerald-700">
                 Is trip ka pura payment aa chuka hai — order Paid.
               </div>
-            ) : (
-              <>
-                <UpiPayBox
-                  upiId={request?.vpa || paymentCfg.upiId}
-                  payeeName={request?.payee_name || paymentCfg.payeeName}
-                  qrImage={request?.qr_image}
-                  amount={due}
-                  note={request?.note}
-                />
+            )}
 
-                <div className="rounded-xl border border-brand-100 bg-brand-50/60 p-3">
-                  <p className="mb-2 text-xs font-bold text-ink-700">Payment record karein (amount + mode + reference)</p>
-                  <div className="grid gap-2 sm:grid-cols-3">
-                    <Field label="Amount received (₹)">
-                      <Input
-                        type="number"
-                        min="0"
-                        step="0.01"
-                        value={amount}
-                        onChange={(e) => setAmount(e.target.value)}
-                        placeholder="20000"
-                      />
-                    </Field>
-                    <Field label="Mode">
-                      <Select value={mode} onChange={(e) => setMode(e.target.value)}>
-                        {MODES.map((item) => (
-                          <option key={item} value={item}>
-                            {item}
-                          </option>
-                        ))}
-                      </Select>
-                    </Field>
-                    <Field label="UPI ref / Txn ID">
-                      <Input
-                        value={reference}
-                        onChange={(e) => setReference(e.target.value)}
-                        placeholder="TXN123456"
-                      />
-                    </Field>
-                  </div>
-                  <Button className="mt-3 w-full" onClick={confirmPayment} disabled={scanBusy}>
-                    <ArrowClockwise size={16} /> {scanBusy ? "Recording…" : "Confirm payment received"}
-                  </Button>
-                  <p className="mt-2 text-[11px] text-ink-500">
-                    Poora payment milte hi order automatically <strong>Paid</strong> ho jayega aur truck{" "}
-                    <strong>Available</strong> ho jayega.
-                  </p>
+            <UpiPayBox
+              upiId={request?.vpa || paymentCfg.upiId}
+              payeeName={request?.payee_name || paymentCfg.payeeName}
+              qrImage={request?.qr_image}
+              amount={due > 0 ? due : (trip?.pending_amount || 0)}
+              note={request?.note}
+            />
+
+            {due > 0 && (
+              <div className="rounded-xl border border-brand-100 bg-brand-50/60 p-3">
+                <p className="mb-2 text-xs font-bold text-ink-700">Payment record karein (amount + mode + reference)</p>
+                <div className="grid gap-2 sm:grid-cols-3">
+                  <Field label="Amount received (₹)">
+                    <Input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={amount}
+                      onChange={(e) => setAmount(e.target.value)}
+                      placeholder="20000"
+                    />
+                  </Field>
+                  <Field label="Mode">
+                    <Select value={mode} onChange={(e) => setMode(e.target.value)}>
+                      {MODES.map((item) => (
+                        <option key={item} value={item}>
+                          {item}
+                        </option>
+                      ))}
+                    </Select>
+                  </Field>
+                  <Field label="UPI ref / Txn ID">
+                    <Input
+                      value={reference}
+                      onChange={(e) => setReference(e.target.value)}
+                      placeholder="TXN123456"
+                    />
+                  </Field>
                 </div>
-              </>
+                <Button className="mt-3 w-full" onClick={confirmPayment} disabled={scanBusy}>
+                  <ArrowClockwise size={16} /> {scanBusy ? "Recording…" : "Confirm payment received"}
+                </Button>
+                <p className="mt-2 text-[11px] text-ink-500">
+                  Poora payment milte hi order automatically <strong>Paid</strong> ho jayega aur truck{" "}
+                  <strong>Available</strong> ho jayega.
+                </p>
+              </div>
             )}
           </CardBody>
         </Card>
