@@ -1,6 +1,10 @@
 import { request } from "./localBackend";
 import { beforeLogin, schedulePush } from "./cloudSync";
 import { buildUpiLink, getPaymentConfig } from "./paymentConfig";
+import { Capacitor } from "@capacitor/core";
+import { Directory, Filesystem } from "@capacitor/filesystem";
+import { Share } from "@capacitor/share";
+import { BiltySaver } from "./nativeSaver";
 
 // Offline app: koi network / backend nahi. Sab kuch localStorage me chalta hai.
 // Purana axios wala code hataya gaya, lekin response ka shape same rakha
@@ -188,100 +192,90 @@ function buildPdf(lines, image) {
   return pdf;
 }
 
-export async function downloadBilty(tripId, partyName) {
-  try {
-    const trip = request("GET", `/accounts/trip/${tripId}`);
-    if (!trip || typeof trip !== "object") throw new Error("Trip not found");
-    const pdf = buildPdf(biltyLines(trip));
-    const fileName = `bilty-${String(partyName || (trip && trip.party_name) || "trip").replace(/\s+/g, "-").toLowerCase()}.pdf`;
-
-    // Convert PDF string (each char = 1 byte) to Uint8Array so binary bytes survive.
-    const bytes = new Uint8Array(pdf.length);
-    for (let i = 0; i < pdf.length; i += 1) bytes[i] = pdf.charCodeAt(i) & 0xff;
-    const blob = new Blob([bytes], { type: "application/pdf" });
-
-    // Base64 data URL — most universally supported (works in all WebViews).
-    let dataUrl = "";
-    try {
-      let binary = "";
-      const chunk = 0x8000;
-      for (let i = 0; i < bytes.length; i += chunk) {
-        binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
-      }
-      dataUrl = "data:application/pdf;base64," + btoa(binary);
-    } catch (e) {
-      console.error("base64 encode failed", e);
-    }
-
-    const isMobile = typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
-
-    // 1) Mobile: try Web Share API with file.
-    if (isMobile) {
-      try {
-        if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
-          // Try sharing as file if supported
-          if (typeof navigator.canShare === "function" && typeof File !== "undefined") {
-            try {
-              const file = new File([blob], fileName, { type: "application/pdf" });
-              if (navigator.canShare({ files: [file] })) {
-                await navigator.share({ files: [file], title: fileName });
-                return;
-              }
-            } catch (e) {
-              console.error("file share failed", e);
-            }
-          }
-          // Fallback: share the data URL as text/url (some WebViews support this)
-          try {
-            await navigator.share({ title: fileName, text: fileName, url: dataUrl || undefined });
-            return;
-          } catch (e) {
-            console.error("url share failed", e);
-          }
-        }
-      } catch (e) {
-        console.error("share block failed", e);
-      }
-    }
-
-    // 2) Desktop browser: anchor download.
-    if (!isMobile) {
-      try {
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement("a");
-        link.href = url;
-        link.download = fileName;
-        link.rel = "noopener";
-        document.body.appendChild(link);
-        link.click();
-        link.remove();
-        setTimeout(() => URL.revokeObjectURL(url), 2000);
-        return;
-      } catch (e) {
-        console.error("anchor download failed", e);
-      }
-    }
-
-    // 3) Mobile or fallback: open PDF in new tab/viewer so user can save manually.
-    try {
-      if (dataUrl) {
-        window.open(dataUrl, "_blank");
-        return;
-      }
-      const url = URL.createObjectURL(blob);
-      window.open(url, "_blank");
-      return;
-    } catch (e) {
-      console.error("window.open failed", e);
-    }
-
-    // 4) Last resort: alert the user.
-    alert("PDF generate hua but download nahi ho paya. Browser console check karein.");
-  } catch (err) {
-    console.error("downloadBilty error:", err);
-    alert("PDF download error: " + (err && err.message ? err.message : String(err)));
-    throw err;
+function bytesToBase64(bytes) {
+  let binary = "";
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
   }
+  return btoa(binary);
+}
+
+export async function downloadBilty(tripId, partyName) {
+  const trip = request("GET", `/accounts/trip/${tripId}`);
+  if (!trip || typeof trip !== "object") throw new Error("Trip not found");
+
+  const pdf = buildPdf(biltyLines(trip));
+  const safeName = String(partyName || trip.party_name || "trip")
+    .replace(/[^a-zA-Z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .toLowerCase();
+  const fileName = `bilty-${safeName || "trip"}.pdf`;
+
+  const bytes = new Uint8Array(pdf.length);
+  for (let i = 0; i < pdf.length; i += 1) bytes[i] = pdf.charCodeAt(i) & 0xff;
+  const base64 = bytesToBase64(bytes);
+  const blob = new Blob([bytes], { type: "application/pdf" });
+
+  // 1) Phone app (Capacitor Android WebView): native save into the Download folder.
+  if (Capacitor.getPlatform() === "android") {
+    try {
+      const saved = await BiltySaver.save({ fileName, data: base64 });
+      return { fileName, location: saved?.path || `Download/${fileName}`, native: true };
+    } catch (nativeError) {
+      console.error("BiltySaver failed, falling back to share", nativeError);
+      try {
+        const written = await Filesystem.writeFile({
+          path: fileName,
+          data: base64,
+          directory: Directory.Cache,
+          recursive: true,
+        });
+        await Share.share({
+          title: fileName,
+          text: "Bilty PDF",
+          files: [written.uri],
+          dialogTitle: "Bilty PDF save / share karein",
+        });
+        return { fileName, location: fileName, native: true };
+      } catch (shareError) {
+        console.error("Filesystem/Share failed", shareError);
+        throw new Error(
+          "PDF save nahi hua: " + (shareError?.message || nativeError?.message || "unknown")
+        );
+      }
+    }
+  }
+
+  const isMobile =
+    typeof navigator !== "undefined" && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || "");
+
+  // 2) Mobile browser: Web Share API with the actual PDF file.
+  if (isMobile && typeof navigator !== "undefined" && typeof navigator.share === "function") {
+    try {
+      if (typeof navigator.canShare === "function" && typeof File !== "undefined") {
+        const file = new File([blob], fileName, { type: "application/pdf" });
+        if (navigator.canShare({ files: [file] })) {
+          await navigator.share({ files: [file], title: fileName });
+          return { fileName, native: false };
+        }
+      }
+    } catch (error) {
+      console.error("web share failed", error);
+    }
+  }
+
+  // 3) Desktop / normal browser: regular download.
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  link.rel = "noopener";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  return { fileName, native: false };
 }
 
 // --- Owner report PDF (multi-page) ---------------------------------------

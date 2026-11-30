@@ -168,7 +168,12 @@ export default function Reports() {
                       variant="subtle"
                       onClick={async () => {
                         try {
-                          await downloadBilty(row._id, row.party_name);
+                          const result = await downloadBilty(row._id, row.party_name);
+                          toast.success(
+                            result?.native
+                              ? `PDF save ho gaya: Download/${result.fileName}`
+                              : "PDF download ho gaya"
+                          );
                         } catch (error) {
                           toast.error(errorMessage(error));
                         }

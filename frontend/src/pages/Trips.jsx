@@ -250,8 +250,10 @@ export default function Trips() {
 
   const bilty = async (trip) => {
     try {
-      await downloadBilty(trip._id, trip.party_name);
-      toast.success(t("trips_bilty_done"));
+      const result = await downloadBilty(trip._id, trip.party_name);
+      toast.success(
+        result?.native ? `PDF save ho gaya: Download/${result.fileName}` : t("trips_bilty_done")
+      );
     } catch (error) {
       toast.error(errorMessage(error));
     }
