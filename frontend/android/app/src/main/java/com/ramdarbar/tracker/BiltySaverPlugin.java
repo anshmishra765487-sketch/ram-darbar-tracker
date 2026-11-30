@@ -1,5 +1,6 @@
 package com.ramdarbar.tracker;
 
+import android.app.Activity;
 import android.content.ContentResolver;
 import android.content.ContentValues;
 import android.content.Intent;
@@ -43,6 +44,7 @@ public class BiltySaverPlugin extends Plugin {
             byte[] bytes = Base64.decode(data, Base64.DEFAULT);
             String displayName = sanitize(fileName);
             String savedPath;
+            Uri uri;
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 ContentResolver resolver = getContext().getContentResolver();
@@ -52,7 +54,7 @@ public class BiltySaverPlugin extends Plugin {
                 values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
                 values.put(MediaStore.MediaColumns.IS_PENDING, 1);
 
-                Uri uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
                 if (uri == null) {
                     call.reject("Download folder me file create nahi hui");
                     return;
@@ -69,8 +71,6 @@ public class BiltySaverPlugin extends Plugin {
                 resolver.update(uri, done, null, null);
 
                 savedPath = Environment.DIRECTORY_DOWNLOADS + "/" + displayName;
-                Toast.makeText(getContext(), "PDF saved: " + savedPath, Toast.LENGTH_LONG).show();
-                openPdf(uri);
             } else {
                 File dir = getContext().getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
                 if (dir == null) dir = getContext().getFilesDir();
@@ -86,14 +86,14 @@ public class BiltySaverPlugin extends Plugin {
                 }
 
                 savedPath = file.getAbsolutePath();
-                Uri uri = FileProvider.getUriForFile(
+                uri = FileProvider.getUriForFile(
                         getContext(),
                         getContext().getPackageName() + ".fileprovider",
                         file
                 );
-                Toast.makeText(getContext(), "PDF saved: " + displayName, Toast.LENGTH_LONG).show();
-                openPdf(uri);
             }
+
+            notifyAndOpen("PDF saved: " + savedPath, uri);
 
             JSObject result = new JSObject();
             result.put("path", savedPath);
@@ -104,20 +104,28 @@ public class BiltySaverPlugin extends Plugin {
         }
     }
 
+    private void notifyAndOpen(final String message, final Uri uri) {
+        final Activity activity = getActivity();
+        if (activity == null) return;
+        activity.runOnUiThread(new Runnable() {
+            @Override
+            public void run() {
+                Toast.makeText(activity, message, Toast.LENGTH_LONG).show();
+                try {
+                    Intent intent = new Intent(Intent.ACTION_VIEW);
+                    intent.setDataAndType(uri, "application/pdf");
+                    intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+                    activity.startActivity(intent);
+                } catch (Exception ignored) {
+                    // Koi PDF viewer na ho to bhi file Download folder me save rehti hai.
+                }
+            }
+        });
+    }
+
     private String sanitize(String name) {
         String cleaned = name == null ? "bilty.pdf" : name.replaceAll("[^a-zA-Z0-9._-]", "-");
         if (!cleaned.toLowerCase().endsWith(".pdf")) cleaned = cleaned + ".pdf";
         return cleaned;
-    }
-
-    private void openPdf(Uri uri) {
-        try {
-            Intent intent = new Intent(Intent.ACTION_VIEW);
-            intent.setDataAndType(uri, "application/pdf");
-            intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
-            getContext().startActivity(intent);
-        } catch (Exception ignored) {
-            // Koi PDF viewer na ho to bhi file Download folder me save rehti hai.
-        }
     }
 }
